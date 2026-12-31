@@ -74,20 +74,51 @@ export const summit: Chapter = {
       if (magic.hidden) home.focus({ preventScroll: true })
     }
 
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault()
+      close()
+    })
+    dialog.addEventListener('keydown', event => {
+      if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
+    })
+
     function reveal() {
-      const reward = report.hidden[state.revealed]
-      if (!reward || document.querySelector('dialog[open]')) return
-      state.revealed++
+      if (document.querySelector('dialog[open]') || !report.hidden[state.revealed]) return
+      showReward()
+    }
+
+    function showReward() {
+      const reward = report.hidden[state.revealed++]
+      const more = state.revealed < report.hidden.length
       updateCollection()
-      dialog.setAttribute('aria-label', '隐藏人格')
-      dialog.replaceChildren(el('div', 'found-star', '✦'),
+      const collect = button('收进星空', () => confirm(false), 'primary')
+      const wear = button('换上称号', () => confirm(true))
+      const slide = el('div', 'reward-slide', el('div', 'found-star', '✦'),
         el('div', 'reward-number', '隐藏人格　', state.revealed, ' / ', report.hidden.length),
         el('h3', '', reward.name), el('p', '', reward.description), el('p', '', reward.quip),
-        el('div', 'hero-actions', button('收进星空', close, 'primary'), button('换上称号', () => {
-          select(reward.id)
-          close()
-        })))
-      dialog.showModal()
+        el('div', 'hero-actions', collect, wear))
+      if (more) slide.append(button('稍后继续', close, 'reward-later'))
+      const actions = slide.querySelectorAll('button')
+      actions.forEach(action => { action.disabled = true })
+      dialog.setAttribute('aria-label', '隐藏人格 · ' + reward.name)
+      dialog.replaceChildren(slide)
+      if (!dialog.open) dialog.showModal()
+      dialog.focus({ preventScroll: true })
+      const ready = () => {
+        if (!dialog.open || !slide.isConnected) return
+        actions.forEach(action => { action.disabled = false })
+        collect.focus({ preventScroll: true })
+      }
+      const animations = slide.getAnimations()
+      if (animations.length) Promise.allSettled(animations.map(a => a.finished)).then(ready)
+      else setTimeout(ready, 140)
+
+      function confirm(equip: boolean) {
+        if (!dialog.open || !slide.isConnected || collect.disabled) return
+        if (equip) select(reward.id)
+        if (more) showReward()
+        else close()
+      }
     }
     document.addEventListener('odyssey:open-chest', reveal, { signal: navigation.signal })
     updateCollection()

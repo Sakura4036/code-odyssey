@@ -1,9 +1,9 @@
 import type { Achievement } from '../../analysis/awards.js'
+import { rarities } from '../../content/types.js'
 import type { Report } from '../../report/model.js'
 import { button, el } from '../dom.js'
 import { badge } from './badges.js'
 
-type Rarity = Achievement['rarity']
 const names = { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说', hidden: '隐藏' }
 const filters: Record<string, (a: Achievement) => boolean> = {
   全部: () => true, 已解锁: a => a.unlocked, 未解锁: a => !a.unlocked, 隐藏: a => a.rarity === 'hidden',
@@ -98,12 +98,13 @@ function album(rows: Achievement[], initial: Achievement | undefined, onCard?: (
   function filter(label: string) {
     observer.disconnect()
     pages.clear()
-    const visible = rows.filter(filters[label])
+    const visible = rows.filter(filters[label]).sort((a, b) =>
+      rarities.indexOf(a.rarity) - rarities.indexOf(b.rarity) || Number(b.unlocked) - Number(a.unlocked))
     if (!selected || !visible.includes(selected)) selected = visible[0]
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.textContent === label))
     shelf.replaceChildren()
     detail.replaceChildren()
-    for (const rarity of Object.keys(names) as Rarity[]) {
+    for (const rarity of rarities) {
       const group = visible.filter(a => a.rarity === rarity)
       if (!group.length) continue
       const peers = rows.filter(a => a.rarity === rarity)
@@ -151,7 +152,9 @@ export function representativeMedals(report: Report, onCard?: () => void): HTMLE
   const open = (item?: Achievement) => album(report.achievements, report.achievements.find(a => a.id === item?.id), onCard)
   for (const item of earned) {
     const award = button('', () => open(item), 'summit-medal')
-    award.append(badge(item), el('span', '', el('b', '', item.name), el('small', '', item.description)))
+    award.dataset.rarity = item.rarity
+    award.append(badge(item), el('span', '', el('b', '', item.name),
+      el('span', 'medal-rarity', names[item.rarity]), el('small', '', item.description)))
     medals.append(award)
   }
   medals.append(button('成就图鉴 ›', () => open(earned[0]), 'album-open'))

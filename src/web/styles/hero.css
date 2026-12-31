@@ -50,7 +50,10 @@
   border: 1px solid #ffe4bb99; box-shadow: 0 0 0 4px #18122e, 0 0 40px #f5aaff38;
   background: radial-gradient(ellipse at top,#563668,#1a1536 75%);
 }
-#discovery[open] { animation: discovery-in .44s .18s both }
+#discovery[open] { animation: none }
+#discovery .reward-slide { animation: discovery-in .42s ease-out both }
+#discovery .reward-later { margin-top: 1.6svh; min-height: 40px; font-size: 14px; color: #e1d8f8 }
+#discovery .reward-later:hover { color: var(--gold) }
 @keyframes discovery-in { from { opacity: 0; transform: translateY(15px) scale(.96) } }
 #discovery::backdrop { background: #06082370 }
 #discovery h3 { color: var(--gold); font-size: clamp(24px,2.6vw,42px) }

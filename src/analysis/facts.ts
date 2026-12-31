@@ -23,6 +23,7 @@ export interface Totals {
 }
 
 export interface DisplayFacts extends Totals {
+  platformOverlap?: number
   year: number
   timezone: string
   asOf: string
@@ -256,10 +257,13 @@ export function analyze(sources: Source[], session: Session, groups: string[][] 
     const members = normalized.filter(s => s.repo.platform === platform)
     return { platform, ...aggregate(members, membership, local).totals }
   })
+  const platformOverlap = platforms.length === 2 && events.complete.commits
+    ? platforms.reduce((sum, row) => sum + row.commits!, 0) - events.commits.length
+    : undefined
   return {
     ...events,
     groups: grouped.map(members => members.map(key)),
     repoNames: Object.fromEntries(normalized.map(s => [key(s), s.repo.fullName])),
-    display: { year, timezone, asOf, ...totals, ...calendar(events, year, asOf), repositories, platforms },
+    display: { year, timezone, asOf, ...totals, ...calendar(events, year, asOf), repositories, platforms, platformOverlap },
   }
 }

@@ -129,11 +129,20 @@ function details(facts: DisplayFacts) {
     ['参与审查的 PR', facts.reviewedPulls], ['正式审查', facts.reviews], ['行内评论', facts.comments])
   if (work.childElementCount) section('协作', work)
   section('仓库明细', breakdown(facts, true))
-  section('平台分项', breakdown(facts, false))
+  const platforms: HTMLElement[] = [breakdown(facts, false)]
+  if (facts.platformOverlap !== undefined && facts.commits) {
+    platforms.push(el('p', '', '两端共有 ', number(facts.platformOverlap), ' 次相同提交，去重后共 ', number(facts.commits), ' 次。'))
+  }
+  if (facts.platforms.some(row => row.platform === 'gitee')) {
+    platforms.push(el('p', '', 'Gitee 贡献度还包括创建任务、发起 PR 和合并 PR。这里的提交数只计代码提交。'))
+  }
+  section('平台分项', ...platforms)
   const notes = [
     '仓库按确认的分组统计。提交按完整 SHA 去重，仓库和平台分项可能重叠，相加可能高于全年总量。',
-    '提交按作者时间归年，排除合并提交。变更为新增与删除之和，净增为两者之差。',
-    '主语言只统计有提交且归属明确的种类。同一 PR 的多次审查和行评只计一次参与。',
+    '仅统计从所选仓库默认分支可追溯、作者已关联当前账号的提交。按作者时间归年，排除有多个父节点的合并提交。',
+    '变更为新增与删除之和，净增为两者之差。',
+    '主语言只统计有提交且归属明确的种类。',
+    '「已合并」统计你发起且已合并的 PR，无论由谁执行合并。同一 PR 的多次审查和行评只计一次参与。',
   ]
   section('统计口径', ...notes.map(note => el('p', '', note)))
   return content

@@ -1,4 +1,5 @@
 import { content, type AwardRule, type Condition } from '../content/index.js'
+import { rarities } from '../content/types.js'
 import type { Facts } from './facts.js'
 import { meets, metrics } from './metrics.js'
 
@@ -23,7 +24,27 @@ export interface AwardProof extends Condition {
   value: number
 }
 
-const rank = { common: 1, rare: 2, epic: 3, legendary: 4, hidden: 5 }
+export function selectRepresentative(
+  achievements: readonly Achievement[], rules: readonly AwardRule[] = content.awards,
+): Achievement[] {
+  const metricsById = new Map(rules.map(rule => [rule.id, rule.gates[0].metric]))
+  const seen = new Set<string>()
+  const selected: Achievement[] = []
+  for (const rarity of rarities) {
+    const tier = achievements.filter(a => a.unlocked && a.rarity === rarity)
+      .sort((a, b) => a.id.localeCompare(b.id, 'en'))
+    const repeats: Achievement[] = []
+    for (const badge of tier) {
+      const metric = metricsById.get(badge.id) ?? badge.id
+      if (seen.has(metric)) repeats.push(badge)
+      else selected.push(badge)
+      seen.add(metric)
+    }
+    selected.push(...repeats)
+    if (selected.length >= 6) break
+  }
+  return selected.slice(0, 6)
+}
 
 export function awards(facts: Facts) {
   const values = metrics(facts)
@@ -43,15 +64,6 @@ export function awards(facts: Facts) {
       id, name: secret ? '???' : name, description: secret ? '' : description, clue, rarity, unlocked,
     })
   }
-  const earned = achievements.filter(a => a.unlocked).sort((a, b) =>
-    rank[b.rarity] - rank[a.rarity] || a.id.localeCompare(b.id, 'en'))
-  const distinct = new Set<string>()
-  const first = earned.filter(a => {
-    const key = proofs[a.id][0].metric
-    if (distinct.has(key)) return false
-    distinct.add(key)
-    return true
-  })
-  const representative = [...first, ...earned.filter(a => !first.includes(a))].slice(0, 6)
+  const representative = selectRepresentative(achievements)
   return { achievements, hidden, representative, proofs }
 }

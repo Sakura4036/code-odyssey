@@ -49,24 +49,25 @@ test('单项资格可点场景宝箱换装，回看保留，允许切回主称�
   assert.deepEqual(errors, [])
 })
 
-test('多项逐个收集，重复触发只奖励一次，回看继续，全部收集不再领奖', async t => {
+test('多项只需开启一次，确认接续揭晓，重复触发或快速连点不会跳项', async t => {
   const { page, report, errors, requests } = await offline(t, 'full')
   await summit(page)
   const stars = page.locator('#constellation button')
   assert.ok(report.hidden.length > 1)
   assert.equal(await stars.count(), 0)
+  await page.locator('#magic').click()
   for (const [i, title] of report.hidden.entries()) {
-    await page.locator('#magic').click()
     await page.evaluate(() => {
       for (let n = 0; n < 8; n++) document.dispatchEvent(new Event('odyssey:open-chest'))
     })
     assert.equal(await page.locator('#discovery h3').textContent(), title.name)
-    await page.getByRole('button', { name: '收进星空' }).click()
-    if (i === 0) {
-      await page.locator('#homeward').click()
-      await summit(page)
-    }
     assert.equal(await stars.count(), i + 2)
+    assert.equal(await page.locator('#discovery .reward-slide').evaluate(node =>
+      getComputedStyle(node).animationName), 'none')
+    await page.getByRole('button', { name: '收进星空' }).click()
+    await page.evaluate(() => {
+      for (let n = 0; n < 8; n++) document.querySelector<HTMLButtonElement>('#discovery[open] .primary')?.click()
+    })
     assert.equal(await page.locator('#identity h2').textContent(), report.primary.name)
   }
   assert.ok(await page.locator('#magic').isHidden())
@@ -78,4 +79,40 @@ test('多项逐个收集，重复触发只奖励一次，回看继续，全部�
   }
   assert.deepEqual(errors, [])
   assert.deepEqual(requests, [])
+})
+
+test('每项独立播放动画，键盘确认可接续，暂停、返回及重播不丢称号', async t => {
+  const { page, report, errors } = await offline(t, 'full', { reducedMotion: 'no-preference' })
+  assert.ok(report.hidden.length >= 4)
+  await summit(page)
+  const modal = page.locator('#discovery')
+  const collect = modal.locator('.primary')
+  const magic = page.locator('#magic')
+  const stars = page.locator('#constellation button')
+  await magic.press('Enter')
+  for (const i of [0, 1, 2, 3]) {
+    assert.equal(await modal.locator('h3').textContent(), report.hidden[i].name)
+    assert.equal(await stars.count(), i + 2)
+    assert.equal(await modal.locator('.reward-slide').evaluate(node => getComputedStyle(node).animationName), 'discovery-in')
+    await modal.locator('.primary:enabled').waitFor()
+    assert.ok(await collect.evaluate(node => node === document.activeElement))
+    if (i === 0) {
+      await page.keyboard.press('Enter')
+    } else if (i === 1) {
+      await modal.getByText('换上称号').click()
+    } else if (i === 2) {
+      await modal.getByText('稍后继续').click()
+      await page.locator('#homeward').click()
+      await page.getByText('再走一次', { exact: true }).click()
+      await summit(page)
+      assert.equal(await stars.count(), 4)
+      assert.equal(await page.locator('#identity h2').textContent(), report.hidden[1].name)
+      await magic.click()
+    } else {
+      await page.keyboard.press('Escape')
+      assert.ok(await modal.isHidden())
+      assert.equal(await stars.count(), 5)
+    }
+  }
+  assert.deepEqual(errors, [])
 })

@@ -58,8 +58,8 @@ async function visit(page: Page, report: Report) {
   for (const [i, value] of report.radar.entries()) {
     assert.equal(await page.locator('[data-axis="' + i + '"] tspan').textContent(), String(value ?? '—'))
   }
+  if (report.hidden.length) await page.locator('#magic').click()
   for (const title of report.hidden) {
-    await page.locator('#magic').click()
     assert.equal(await page.locator('#discovery h3').textContent(), title.name)
     await page.getByRole('button', { name: '收进星空' }).click()
   }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { analyze } from '../../src/analysis/facts.js'
-import { awards } from '../../src/analysis/awards.js'
+import { awards, selectRepresentative } from '../../src/analysis/awards.js'
+import { cardInput } from '../../src/web/card/projection.js'
+import { createReport } from '../../src/report/model.js'
 import { metrics } from '../../src/analysis/metrics.js'
 import { personality } from '../../src/analysis/personality.js'
 import type { Session } from '../../src/cli/session.js'
@@ -112,4 +114,25 @@ test('D2 language attribution can shrink after a missing repository is recovered
   check({ ...inputs[3], commits: [] }, 3, true)
   check({ ...inputs[3], commits: undefined }, undefined, false)
   check(inputs[3], 2, false)
+})
+
+test('a repeated epic metric outranks a new rare metric in both summit and card selections', () => {
+  const input = source(1)
+  const commit = input.commits![0]
+  input.commits = Array.from({ length: 1024 }, (_, i) => ({ ...commit, sha: (i + 1).toString(16).padStart(40, '0') }))
+  const report = createReport(analyze([input], session), session)
+  const top = report.representative.slice(0, 3)
+  assert.deepEqual(top.map(a => a.id), ['badge-34', 'badge-35', 'badge-04'])
+  assert.deepEqual(cardInput(report, '', 'night', 'portrait').medals, top)
+})
+
+test('reselecting existing achievements preserves rarity first and prefers fresh metrics within a tier', () => {
+  const earned = ['badge-35', 'badge-07', 'badge-04', 'badge-10', 'badge-03', 'badge-05']
+  const badges = awards(analyze([source(1)], session)).achievements.map(a => ({ ...a, unlocked: earned.includes(a.id) }))
+  const original = structuredClone(badges)
+  const selected = selectRepresentative(badges)
+  assert.deepEqual(selected.map(a => a.id), ['badge-35', 'badge-07', 'badge-10', 'badge-04', 'badge-03', 'badge-05'])
+  assert.deepEqual(selected.map(a => a.rarity), ['hidden', 'legendary', 'epic', 'epic', 'rare', 'common'])
+  assert.deepEqual(selectRepresentative(badges.toReversed()), selected)
+  assert.deepEqual(badges, original)
 })

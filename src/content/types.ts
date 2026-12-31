@@ -30,11 +30,13 @@ export interface PersonaRule extends Reward {
   tiers: { epic: Condition[], legendary: Condition[] }
 }
 
+export const rarities = ['hidden', 'legendary', 'epic', 'rare', 'common'] as const
+
 export interface AwardRule extends Reward {
   kind: 'hidden' | 'achievement'
   clue: string
   quip?: string
-  rarity: 'common' | 'rare' | 'epic' | 'legendary' | 'hidden'
+  rarity: typeof rarities[number]
 }
 
 export type Quality = 'rare' | 'epic' | 'legendary' | 'hidden'

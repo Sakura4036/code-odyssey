@@ -1,6 +1,6 @@
 import { metricKeys } from './metric-keys.js'
 import { storyKeys } from './story-keys.js'
-import type { Condition } from './types.js'
+import { rarities, type Condition } from './types.js'
 
 function invalid(path: string, reason: string): never {
   throw new Error(path + ' ' + reason)
@@ -132,7 +132,7 @@ export function validateRule(section: string, value: unknown, path: string, ids:
       stricter(baseline, epic, path + '.tiers.epic')
     } else {
       choice(row.kind, path + '.kind', ['hidden', 'achievement'])
-      choice(row.rarity, path + '.rarity', row.kind === 'hidden' ? ['hidden'] : ['common', 'rare', 'epic', 'legendary', 'hidden'])
+      choice(row.rarity, path + '.rarity', row.kind === 'hidden' ? ['hidden'] : rarities)
       text(row.clue, path + '.clue')
     }
     if (persona || row.kind === 'hidden' || row.quip !== undefined) text(row.quip, path + '.quip')
