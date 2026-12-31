@@ -70,7 +70,7 @@ export async function collectScheduled(
 
     async function commits() {
       if (!source.commits) {
-        const list = await collectCommits(repo, account, session, dispatch, signal)
+        const list = await collectCommits(repo, account, session, dispatch, signal, prompt.write)
         source.commits = list.commits
       }
       const missing = source.commits.filter(c => eligibleForStats(c) && !c.stats)

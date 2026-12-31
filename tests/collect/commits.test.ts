@@ -171,3 +171,71 @@ test('an unreliable branch snapshot or unavailable extra history fails the whole
     await assert.rejects(collectCommits(repo, account, session, input.request), { code: 'timeout' })
   }
 })
+
+test('many short branches bound traffic and finish in snapshot order even when replies race', async () => {
+  const tips = Array.from({ length: 30 }, (_, i) => branch(101 + i, 'branch-' + i))
+  const base = Array.from({ length: 99 }, (_, i) => row(99 - i))
+  let active = 0, peak = 0, rows = 0
+  const request: typeof api = async <T>(_platform: string, path: string) => {
+    if (path.includes('/branches?')) return [branch(99), ...tips] as T
+    const params = new URL(path, 'https://example.invalid').searchParams
+    const n = parseInt(params.get('sha')!, 16)
+    if (n === 99) return base as T
+    const tip = row(n, '2026-04-03T00:00:00Z')
+    tip.parents = [{ sha: sha(99) }]
+    peak = Math.max(peak, ++active)
+    if (n % 3) await new Promise(resolve => setTimeout(resolve, 2))
+    active--
+    const page = [tip, ...base].slice(0, Number(params.get('per_page')))
+    rows += page.length
+    return page as T
+  }
+  const result = await collectCommits(repo, account, session, request)
+  assert.deepEqual(result.commits.map(c => c.sha), tips.map(t => t.commit.sha))
+  assert.equal(result.requests, 32)
+  assert.ok(rows <= 30 * 10, 'short heads should not download 100 ancestors each')
+  assert.ok(peak > 1 && peak <= 3)
+})
+
+test('concurrent histories verify a shared tail and expand a long branch without losing its merge parent', async () => {
+  const date = '2026-02-01T01:00:00Z'
+  const branches = [branch(1), ...Array.from({ length: 12 }, (_, i) => branch(200 + i, 'feature-' + i))]
+  const tail = Array.from({ length: 125 }, (_, i) => row(126 - i, date))
+  const progress: string[] = []
+  const request: typeof api = async <T>(_platform: string, path: string) => {
+    if (path.includes('/branches?')) return branches as T
+    const query = new URL(path, 'https://example.invalid').searchParams
+    const n = parseInt(query.get('sha')!, 16)
+    if (n === 1) return [row(1)] as T
+    const tip = row(n, date)
+    tip.parents = [{ sha: sha(1) }, { sha: sha(126) }]
+    const all = [tip, ...tail, row(1)]
+    const size = Number(query.get('per_page'))
+    const end = size * Number(query.get('page'))
+    return all.slice(end - size, end) as T
+  }
+  const found = await collectCommits(repo, account, session, request, undefined, s => progress.push(s))
+  assert.equal(found.commits.length, 137)
+  assert.equal(new Set(found.commits.map(c => c.sha)).size, 137)
+  assert.equal(found.commits.filter(c => c.parentCount === 2).length, 12)
+  assert.match(progress.at(-1)!, /13\/13/)
+})
+
+test('one branch failure cancels in-flight siblings and stops the next batch', async () => {
+  const calls: number[] = []
+  const aborted: number[] = []
+  const request: typeof api = async <T>(_platform: string, path: string, options: Parameters<typeof api>[2]) => {
+    if (path.includes('/branches?')) return [branch(1), ...[2, 3, 4, 5].map(n => branch(n, 'b' + n))] as T
+    const n = parseInt(new URL(path, 'https://example.invalid').searchParams.get('sha')!, 16)
+    if (n === 1) return [row(1)] as T
+    calls.push(n)
+    if (n === 3) throw new ApiError('blocked')
+    return new Promise<T>((_, reject) => options!.signal!.addEventListener('abort', () => {
+      aborted.push(n)
+      reject(new ApiError('cancelled'))
+    }))
+  }
+  await assert.rejects(collectCommits(repo, account, session, request), { code: 'blocked' })
+  assert.deepEqual(calls, [2, 3, 4])
+  assert.deepEqual(aborted, [2, 4])
+})

@@ -64,7 +64,7 @@ function attributedCommit(row: Entry, sha: string, account: Account, session: Se
 }
 
 export async function collectCommits(
-  repo: Repository, account: Account, session: Session, request: typeof api = api, signal?: AbortSignal,
+  repo: Repository, account: Account, session: Session, request: typeof api = api, signal?: AbortSignal, progress?: (message: string) => void,
 ) {
   if (repo.platform !== account.platform || !repo.defaultBranch) throw new ApiError('invalid')
   const name = repo.fullName.split('/').map(encodeURIComponent).join('/')
@@ -88,19 +88,29 @@ export async function collectCommits(
   if (!head) throw new ApiError('invalid')
   const covered = new Set<string>()
   const commits: Commit[] = []
+  const controller = new AbortController()
+  const stop = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+  const tips = [...new Set([head, ...branches.values()])]
   let pages = 0
   let termination = ''
-  for (const tip of new Set([head, ...branches.values()])) {
-    if (covered.has(tip)) continue
+  let finished = 0
+  function report() {
+    progress?.(`${repo.platform}:${repo.fullName} 已核实分支头 ${finished}/${tips.length}，已读 ${pages} 页提交`)
+  }
+
+  async function history(tip: string, size: number) {
     const graph = new Map<string, string[]>()
     const missing = new Set([tip])
+    const found: Commit[] = []
     const seen = new Set<string>()
     for (let page = 1; ; page++) {
-      const path = base + '/commits?sha=' + tip + '&per_page=100&page=' + page
-      const rows = await request<Entry[]>(repo.platform, path, { signal })
-      if (!Array.isArray(rows) || rows.length > 100) throw new ApiError('invalid')
+      if (stop.aborted) throw new ApiError('cancelled')
+      const path = base + '/commits?sha=' + tip + '&per_page=' + size + '&page=' + page
+      const rows = await request<Entry[]>(repo.platform, path, { signal: stop })
+      if (!Array.isArray(rows) || rows.length > size) throw new ApiError('invalid')
       requests++
       pages++
+      if (pages % 50 === 0) report()
       const before = seen.size
       for (const row of rows) {
         const sha = fullSha(row?.sha)
@@ -114,16 +124,47 @@ export async function collectCommits(
         missing.delete(sha)
         for (const parent of pending) if (!graph.has(parent)) missing.add(parent)
         const commit = attributedCommit(row, sha, account, session, name)
-        if (commit) commits.push(commit)
+        if (commit) found.push(commit)
       }
       if (rows.length && before === seen.size) throw new ApiError('invalid')
-      if (rows.length < 100 || (tip !== head && !missing.size)) {
+      if (rows.length < size || (tip !== head && !missing.size)) {
         verifyGraph(tip, graph)
-        for (const sha of graph.keys()) covered.add(sha)
-        termination = rows.length === 100 ? 'covered' : rows.length ? 'short-page' : 'empty-page'
-        break
+        const end = rows.length === size ? 'covered' : rows.length ? 'short-page' : 'empty-page'
+        return { graph, found, end }
+      }
+      if (size < 100) {
+        size = 100
+        page = 0
       }
     }
   }
+
+  function accept(result: Awaited<ReturnType<typeof history>>) {
+    for (const c of result.found) if (!covered.has(c.sha)) commits.push(c)
+    for (const sha of result.graph.keys()) covered.add(sha)
+    termination = result.end
+  }
+
+  if (tips.length > 10) report()
+  accept(await history(head, 100))
+  const remaining = tips.slice(1).filter(tip => !covered.has(tip))
+  finished = tips.length - remaining.length
+  const width = repo.platform === 'gitee' ? 3 : 5
+  let narrow = repo.platform === 'gitee' && remaining.length >= 12
+  for (let i = 0; i < remaining.length; i += width) {
+    const batch = remaining.slice(i, i + width)
+    const pending = batch.filter(tip => !covered.has(tip)).map(tip => history(tip, narrow ? 10 : 100))
+    try {
+      const results = await Promise.all(pending)
+      for (const result of results) accept(result)
+      if (results.length && results.every(r => r.graph.size > 10)) narrow = false
+    } catch (error) {
+      controller.abort()
+      await Promise.allSettled(pending)
+      throw error
+    }
+    finished += batch.length
+  }
+  if (tips.length > 10 || pages >= 50) report()
   return { head, pages, requests, termination, commits }
 }
