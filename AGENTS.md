@@ -4,7 +4,8 @@
 
 - 在仓库根目录运行 `git status --short --branch`，保留无关变更。先读 [产品规格](docs/vibe/features/2026-12-30-code-odyssey/spec.md) 对应章节，再从 [计划总览](docs/vibe/features/2026-12-30-code-odyssey/00-index.md) 进入当前阶段与任务。任务状态和验收证据只写在阶段索引，阶段状态只写在总览。
 - 规格描述目标，现有源码、调用方和测试说明实际行为。第 9 节 D1–D8 已确认，§9.1 的候选文案和校准示例不能直接当成需求。遇到分歧先用一个能区分结果的样例说明影响。
-- 使用 Node.js 22+，在根目录执行 `npm install`。用 `npm start -- --help` 查看参数，`npm start -- --version` 查看版本。用 `npm test -- tests/cli/entry.test.ts` 定向检查入口，其他模块替换为对应测试文件。
+- 使用 Node.js 22+，按 [README](README.md) 在根目录执行 `npm ci`。用 `npm start -- --help` 查看参数，`npm start -- --version` 查看版本。用 `npm test -- tests/cli/entry.test.ts` 定向检查入口，其他模块替换为对应测试文件。用 `npm run typecheck` 检查类型，按 README 安装 Chromium 后可运行 `npm run test:compat` 定向检查隔离回放和浏览器导出。
+- 用 `npm run examples` 从虚构事件重建 [示例](examples/)，修改分析、内容、字体、打包或页面后核对示例与正式报告。个人报告不要写进示例目录。
 
 ## 改动前先看对应反例
 
