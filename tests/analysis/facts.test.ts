@@ -167,3 +167,24 @@ test('1,000 / 850 overlap retains 1,050 unique commits, recovers details only in
   assert.equal(both.display.platforms[0].additions, 9500)
   assert.equal(both.display.platforms[1].additions, 8500)
 })
+
+test('D4 incomplete commit enumeration cannot establish zero dates, peaks or streaks across repositories', () => {
+  const partial: Source = {
+    ...gitee, commits: undefined,
+    pulls: [{ platform: 'gitee', repoId: gitee.repo.id, number: 5, authorId: '2', createdAt: A.authoredAt, state: 'open' }],
+  }
+  const { display, commits, complete } = analyze([github, partial], session)
+  assert.equal(complete.commits, false)
+  assert.equal(display.commits, 2)
+  assert.equal(display.activeDays, 2)
+  assert.equal(display.pulls, 1)
+  assert.equal(display.repositories.length, 2)
+  assert.deepEqual(commits.map(c => c.date), ['2026-01-01', '2026-01-02'])
+  assert.deepEqual(display.days, [])
+  assert.deepEqual(display.months, [])
+  assert.deepEqual(display.hours, [])
+  assert.equal(display.streak, undefined)
+  assert.equal(display.peakDay, undefined)
+  assert.equal(display.peakMonth, undefined)
+  assert.equal(display.peakHour, undefined)
+})

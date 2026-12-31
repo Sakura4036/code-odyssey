@@ -1,9 +1,8 @@
 import { clearCache } from '../cache/details.js'
 import { CliError, parseArgs } from './args.js'
 import { createPrompt } from './prompt.js'
-import { selectRepositories } from './repositories.js'
-import { startSession } from './session.js'
-import { createRequire } from 'node:module'
+import { run } from './run.js'
+import { version } from '../report/model.js'
 
 const help = `Code Odyssey · 代码奇旅
 用法  npm start -- [选项]
@@ -32,7 +31,7 @@ try {
       console.log(help)
       break
     case 'version':
-      console.log(createRequire(import.meta.url)('../../package.json').version)
+      console.log(version)
       break
     case 'clear-cache':
       console.log(`已清理 ${await clearCache()} 条详情缓存。`)
@@ -40,10 +39,7 @@ try {
     case 'generate': {
       const prompt = createPrompt()
       try {
-        const session = await startSession(options, prompt, now)
-        prompt.write(`${session.year} 年（${session.timezone}）· ${session.platforms.join(', ')}`)
-        const repos = await selectRepositories(session, prompt)
-        prompt.write(`已确认 ${repos.length} 个仓库。当前仅完成选仓，尚未采集年度详情或生成报告。`)
+        await run(options, prompt, now)
         break
       } finally {
         prompt.close()

@@ -182,9 +182,9 @@ function aggregate(sources: Source[], membership: Map<string, string>, local: Re
   return { totals, commits, pulls, reviews, comments, complete }
 }
 
-function calendar(commits: FactCommit[], year: number, asOf: string): Pick<DisplayFacts,
+function calendar({ commits, complete }: Pick<Facts, 'commits' | 'complete'>, year: number, asOf: string): Pick<DisplayFacts,
   'days' | 'months' | 'hours' | 'streak' | 'peakDay' | 'peakMonth' | 'peakHour'> {
-  if (!commits.length) return { days: [], months: [], hours: [] }
+  if (!complete.commits || !commits.length) return { days: [], months: [], hours: [] }
   const months = Array<number>(Number(asOf.slice(5, 7))).fill(0)
   const hours = Array<number>(24).fill(0)
   const dates = new Map<string, { count: number, groups: Set<string> }>()
@@ -250,6 +250,6 @@ export function analyze(sources: Source[], session: Session, groups: string[][] 
     ...events,
     groups: grouped.map(members => members.map(key)),
     repoNames: Object.fromEntries(normalized.map(s => [key(s), s.repo.fullName])),
-    display: { year, timezone, asOf, ...totals, ...calendar(events.commits, year, asOf), repositories, platforms },
+    display: { year, timezone, asOf, ...totals, ...calendar(events, year, asOf), repositories, platforms },
   }
 }
