@@ -1,21 +1,36 @@
-# Code Odyssey 开发指南
+# 代码奇旅开发指南
 
-## 从哪里开始
+先运行 `git status --short --branch`，保留已有改动。对照[产品规格](docs/spec.md)、调用方和测试确认预期。遇到分歧，给出一个会产生不同结果的输入。规格 §9 记录已确认决策，§9.1 只列候选。
 
-- 在仓库根目录运行 `git status --short --branch`，保留无关变更。先读 [产品规格](docs/vibe/features/2026-12-30-code-odyssey/spec.md) 对应章节，再从 [计划总览](docs/vibe/features/2026-12-30-code-odyssey/00-index.md) 进入当前阶段与任务。任务状态和验收证据只写在阶段索引，阶段状态只写在总览。
-- 规格描述目标，现有源码、调用方和测试说明实际行为。第 9 节 D1–D9 已确认，§9.1 的候选文案和校准示例不能直接当成需求。遇到分歧先用一个能区分结果的样例说明影响。
-- 使用 Node.js 22+，按 [README](README.md) 在根目录执行 `npm ci`。用 `npm start -- --help` 查看参数，`npm start -- --version` 查看版本。用 `npm test -- tests/cli/entry.test.ts` 定向检查入口，其他模块替换为对应测试文件。用 `npm run typecheck` 检查类型，按 README 安装 Chromium 后可运行 `npm run test:compat` 定向检查隔离回放和浏览器导出。
-- 用 `npm run examples` 从虚构事件重建 [示例](examples/)，修改分析、内容、字体、打包或页面后核对示例与正式报告。个人报告不要写进示例目录。
+## 找到要改的地方
 
-## 改动前先看对应反例
+| 任务 | 源码 | 先读 |
+| --- | --- | --- |
+| 参数、选仓和本地状态 | [cli](src/cli/)、[state](src/state/) | [使用指南](docs/usage.md) |
+| 平台请求、采集和缓存 | [providers](src/providers/)、[collect](src/collect/)、[cache](src/cache/) | [采集验证](docs/verification/collection.md) |
+| 统计、故事和奖励 | [analysis](src/analysis/)、[content](src/content/)、[文案与配置](content/) | [内容规则](docs/rules.md) |
+| 打包、文件输出和页面 | [report](src/report/)、[output](src/output/)、[web](src/web/) | [界面验证](docs/verification/web.md) |
 
-- 改页面、像素素材、动效、图表或卡片前，读 [原型复盘与回归走查](docs/agents/prototype-retro.md)。V5 管旅程，V7 管雪岭、图鉴和卡片。原型是只读快照，正式构建不依赖它们。旧名称、演示年份、统计常量、固定得分和演示解锁逻辑都不能照搬。
-- 改采集、分析或展示口径时，参考[年报生成复盘](docs/agents/year-report-retro.md)，先用规格 §3.3 的样例核对全局 SHA 与分组，再查故事、图表、末页和 PNG 的同一项数字。缺失与零分开处理。算法用 TypeScript，文案和配置用构建时校验的 YAML。
-- 真实采集只在授权范围内复用平台 CLI。先验证第一个仓库的身份、范围和结果，再扩大样本。记录排除项与恢复方式，跳过受保护目标并报告。孤立失败按规格 §4 汇总，系统性错误或写入结果不明时先停下核对。不要为通过检查修改数据或绕过保护。
-- 不将登录凭据、私有仓库材料、个人报告、缓存或真实提交样本放进版本库。测试与公开示例使用虚构数据。
+算法用 TypeScript，文案和配置用构建时校验的 YAML。修改统计时先按规格 §3.3 核对全局 SHA、仓库分组和缺项，再比对故事、图表、末页与 PNG。
 
-## 如何证明改动有效
+如需拆分任务，阶段状态写在计划总览，任务状态与验收证据写在阶段索引。本机的 `docs/vibe/` 存放过程记录。公开文档使用仓库相对链接，保留原型快照并注明采用范围。
 
-- 先跑受影响模块的定向检查，全量测试先征得用户同意。修改文档检查相对链接、引用文件和暂存差异。缺失的运行环境与未执行项如实记录。
-- 界面改动从正式生成的本地 HTML 进入，按复盘中对应路径实测。动效看连续录屏，导出检查实际下载的 PNG。原型演示和脚本语法检查不能代替产品验收。
-- 记录入口、输入、观察结果和未覆盖范围。新原型随规格用仓库相对路径归档，标清替代关系。提交前检查 `git diff --cached --stat` 和 `git diff --cached --check`，不要覆盖历史快照或用户工作。
+## 保护个人数据
+
+- 真实采集只在授权范围内复用平台 CLI。先核对首仓身份、范围和结果，再扩大样本。记录排除项和恢复方法，跳过受保护目标并报告。
+- 按规格 §4 汇总孤立失败。遇到系统性错误或写入结果不明时先停下核对。不要修改数据或绕过保护来通过检查。
+- 测试和[公开示例](examples/)只用虚构数据。不要提交凭据、私有仓库材料、个人报告、缓存或真实提交样本。
+
+## 验证改动
+
+按 [README](README.md) 准备 Node.js 22+、依赖和 Chromium。先运行受影响模块的测试，全量测试先征得用户同意。
+
+```sh
+npm test -- tests/cli/entry.test.ts
+npm run typecheck
+npm run test:compat
+```
+
+将第一行替换为对应测试文件。改动分析、内容、字体、打包或页面后，用 `npm run examples` 重建示例，核对示例与正式报告。界面验收从生成的 HTML 开始，动效看连续录屏，导出检查实际下载的 PNG。
+
+记录入口、输入、观察结果和未测范围。改文档时核对链接和引用文件。提交前运行 `git diff --cached --stat` 和 `git diff --cached --check`。

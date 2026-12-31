@@ -1,6 +1,6 @@
 # Code Odyssey · 第三方软件与素材清单
 
-项目采用 [Apache License 2.0](LICENSE)。下列组件保留各自的许可和版权声明。版本依据 [package-lock.json](package-lock.json)，均为 npm 包版本。
+项目采用 [Apache License 2.0](LICENSE)。第三方组件保留各自的许可和版权声明。表中的 npm 版本取自 [package-lock.json](package-lock.json)。
 
 ## 离线报告内嵌的字体
 
@@ -30,7 +30,7 @@ Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Sour
 
 ## 旅程、徽章与角色卡美术
 
-[原型目录](docs/vibe/features/2026-12-30-code-odyssey/prototypes/)保存八份开发快照。[旅程 V5](docs/vibe/features/2026-12-30-code-odyssey/prototypes/night-prototype-v5.html)和[雪岭 V7](docs/vibe/features/2026-12-30-code-odyssey/prototypes/summit-prototype-v7.html)是场景、图鉴和角色卡的设计与绘制参考。正式构建从 [Web 入口](src/web/entry.ts)打包实现代码，不读取原型文件。
+[旅程 V5](docs/prototypes/night-prototype-v5.html) 和[雪岭 V7](docs/prototypes/summit-prototype-v7.html) 是场景、图鉴和角色卡的设计参考。[构建程序](src/report/bundle.ts)从 [Web 入口](src/web/entry.ts)打包，不读取原型。
 
 | 画面 | 本仓库中的实现 |
 | --- | --- |
@@ -42,7 +42,7 @@ Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Sour
 
 ## 安装、构建与测试依赖
 
-以下软件由 npm 按锁文件安装。源码交付不包含 `node_modules`。浏览器报告不加载这些工具的运行环境。各包的授权文件可在安装目录中查看。
+运行 `npm ci` 后，可在 `node_modules` 查看各包的授权文件。源码不含此目录，离线报告也无需安装这些工具。
 
 | 包 | 版本 | 用途 | 许可 |
 | --- | --- | --- | --- |

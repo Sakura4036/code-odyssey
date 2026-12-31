@@ -1,10 +1,32 @@
+# Node.js and test output
 node_modules/
 /dist/
 /coverage/
-/code-odyssey-[0-9][0-9][0-9][0-9].html
-/code-odyssey-[0-9][0-9][0-9][0-9]-[0-9]*.html
-/code-odyssey-[0-9][0-9][0-9][0-9].json
-/code-odyssey-[0-9][0-9][0-9][0-9]-[0-9]*.json
-/code-odyssey-????*-card.png
-/GitHub + Gitee/code-odyssey-*
-/Gitee/code-odyssey-*
+/test-results/
+/playwright-report/
+/blob-report/
+*.tsbuildinfo
+npm-debug.log*
+
+# Personal reports and temporary exports, including custom output directories
+code-odyssey-[0-9][0-9][0-9][0-9].html
+code-odyssey-[0-9][0-9][0-9][0-9]-[0-9]*.html
+code-odyssey-[0-9][0-9][0-9][0-9].json
+code-odyssey-[0-9][0-9][0-9][0-9]-[0-9]*.json
+code-odyssey-[0-9][0-9][0-9][0-9]-*.png
+.code-odyssey-*.tmp
+.code-odyssey/
+
+# Local environment and work notes
+.env
+.env.*
+!.env.example
+/.local/
+/.claude/.cc-writes/
+/.claude/settings.local.json
+/docs/vibe/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp

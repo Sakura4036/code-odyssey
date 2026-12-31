@@ -74,6 +74,6 @@ npm test -- tests/integration/examples.test.ts tests/browser/examples.test.ts
 
 首次安装 Chromium 需要联网。最后一条命令会在隔离目录重建并比对示例，断网回放并下载角色卡。Linux 系统依赖见 [CI 配置](.github/workflows/compat.yml)。Windows 已配置 CI，尚未实机验证。
 
-[使用指南](docs/usage.md) · [开发指南](AGENTS.md) · [产品规格](docs/vibe/features/2026-12-30-code-odyssey/spec.md) · [实施计划](docs/vibe/features/2026-12-30-code-odyssey/00-index.md) · [原型复盘](docs/agents/prototype-retro.md)
+[使用指南](docs/usage.md) · [开发指南](AGENTS.md) · [产品规格](docs/spec.md) · [内容规则](docs/rules.md) · [采集验证](docs/verification/collection.md) · [界面验证](docs/verification/web.md)
 
 [Apache-2.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
