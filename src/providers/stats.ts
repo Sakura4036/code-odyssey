@@ -59,7 +59,7 @@ export async function fetchStats(
       }
       if (retryPartial && missing.length && missing.length < items.length) await batch(missing, false)
     } catch (error) {
-      if (!(error instanceof ApiError) || ['auth', 'missing', 'cancelled'].includes(error.code)) throw error
+      if (!(error instanceof ApiError) || error.stopsPlatform || error.code === 'cancelled') throw error
       if (error.code === 'oversize' && items.length > 1) {
         const middle = Math.floor(items.length / 2)
         await batch(items.slice(0, middle), retryPartial)

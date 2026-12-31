@@ -4,6 +4,7 @@ import { CliError, type Platform } from '../cli/args.js'
 const messages = {
   missing: '未安装平台命令行工具。',
   auth: '未登录或登录已失效。',
+  blocked: '平台安全策略已拦截访问，本轮停止该平台请求。请稍后确认访问恢复再运行。',
   forbidden: '无权访问。',
   'not-found': '资源不存在或不可见。',
   rate: '请求受到限流，请稍后重试。',
@@ -18,6 +19,10 @@ type Code = keyof typeof messages
 
 export class ApiError extends CliError {
   declare readonly code: Code
+  get stopsPlatform() {
+    return this.code === 'auth' || this.code === 'missing' || this.code === 'blocked'
+  }
+
   constructor(code: Code) {
     super(code, messages[code])
   }
@@ -87,9 +92,14 @@ export async function api<T = unknown>(platform: Platform, path: string, options
     })
     child.stdout.on('error', () => stop('transient'))
     child.stderr.on('error', () => stop('transient'))
+    const blocked = (text: string) => platform === 'gitee' && /由于您的访问存在安全风险[，,\s]*已经被拦截/.test(text)
+    let intercepted = false
     let diagnostic = ''
-    child.stderr.on('data', (chunk: Buffer) => {
-      diagnostic = (diagnostic + chunk.toString()).slice(-8192)
+    child.stderr.setEncoding('utf8')
+    child.stderr.on('data', (chunk: string) => {
+      diagnostic += chunk
+      intercepted ||= blocked(diagnostic)
+      diagnostic = diagnostic.slice(-8192)
     })
     child.on('error', error => {
       failure ??= (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'transient'
@@ -99,12 +109,16 @@ export async function api<T = unknown>(platform: Platform, path: string, options
       signal?.removeEventListener('abort', cancel)
       if (failure) return reject(new ApiError(failure))
       const body = Buffer.concat(chunks).toString()
-      const reason = () => classify(diagnostic + ' ' + body.slice(0, 8192))
+      const reason = () => {
+        if (intercepted || blocked(body)) return 'blocked'
+        return classify(diagnostic + ' ' + body.slice(0, 8192))
+      }
       let result
       try {
         result = JSON.parse(body)
       } catch {
-        return reject(new ApiError(status === 0 ? 'invalid' : reason()))
+        const code = reason()
+        return reject(new ApiError(status === 0 && code !== 'blocked' ? 'invalid' : code))
       }
       const graphqlErrors = options.query && Array.isArray(result?.errors) && result.errors.length
       const partial = graphqlErrors && result.data && typeof result.data === 'object' && !Array.isArray(result.data)

@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { Prompt } from '../../src/cli/prompt.js'
 import type { Session } from '../../src/cli/session.js'
-import { collect } from '../../src/collect/run.js'
+import { selectRepositories } from '../../src/cli/repositories.js'
+import { scheduledApi } from '../../src/collect/requests.js'
+import { collect, collectScheduled } from '../../src/collect/run.js'
 import type { Repository } from '../../src/providers/discovery.js'
 import { type api, ApiError } from '../../src/providers/process.js'
 
@@ -215,4 +217,44 @@ test('login expiry during a second batch keeps the completed detail pairs', asyn
   assert.equal(source.commits?.at(-1)?.stats, undefined)
   assert.match(log.join(' '), /增删 40\/41/)
   assert.doesNotMatch(log.join(' '), /\[r\]/)
+})
+
+test('Gitee interception after enumeration keeps complete PR and review data without retry', async t => {
+  const { prompt, log } = setup(t, 'k')
+  const dispatch = scheduledApi(fake(async (platform, path) => {
+    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (platform === 'github') return path.includes('/pulls?') ? [pull] : [{ ...history(1)[0], author: null }]
+    if (path.includes('/pulls?')) return [{ ...pull, user: { id: 8 } }, { ...pull, number: 4 }]
+    if (path.includes('/operate_logs')) {
+      return [{ id: 52, user: { id: 8 }, action_type: 'check_pass', created_at: pull.created_at }]
+    }
+    if (path.includes('/comments?')) {
+      await new Promise(resolve => setImmediate(resolve))
+      throw new ApiError('blocked')
+    }
+    return history(1)
+  }), prompt.write, { giteeIntervalMs: 0 })
+  const sources = await collectScheduled(session, [{ ...repo, platform: 'gitee' }, repo], prompt, dispatch)
+  assert.equal(sources.length, 2)
+  assert.equal(sources[0].pulls?.length, 1)
+  assert.equal(sources[0].reviews?.length, 1)
+  assert.equal(sources[0].comments, undefined)
+  assert.equal(sources[1].pulls?.length, 1)
+  assert.match(log.join(' '), /安全策略.*拦截/)
+  assert.doesNotMatch(log.join(' '), /\[r\]/)
+})
+
+test('Gitee block during discovery does not continue activity probing or prevent GitHub selection', async t => {
+  const { prompt, log } = setup(t, 'add gitee:team/old', 'done', 'y')
+  const calls: string[] = []
+  const repos = await selectRepositories({
+    ...session, accounts: [...session.accounts].reverse(), orgs: ['gitee:team'], repos: ['github:team/one', 'gitee:team/two'],
+  }, prompt, fake((platform, path) => {
+    calls.push(platform + path)
+    if (platform === 'gitee') throw new ApiError('blocked')
+    return { id: 9, full_name: 'team/one', default_branch: 'main' }
+  }))
+  assert.deepEqual(calls, ['gitee/user/repos?per_page=100&page=1', 'github/repos/team/one'])
+  assert.deepEqual(repos.map(r => r.platform), ['github'])
+  assert.match(log.join(' '), /gitee 仓库选择已停止/)
 })

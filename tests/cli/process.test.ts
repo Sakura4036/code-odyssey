@@ -92,3 +92,30 @@ test('classifies failures without exposing response bodies or stderr', posix, as
   rmSync(join(dir, 'gh'))
   await assert.rejects(api('github', '/user'), { code: 'missing' })
 })
+
+test('Gitee risk interception is distinct from a repository 403 and never prints the response', posix, async t => {
+  fixture(t, `
+    const path = process.argv.at(-1)
+    const notice = '<html>PRIVATE 对不起，由于您的访问存在安全风险，已经被拦截</html>'
+    if (path === '/forbidden') console.error('HTTP 403 Forbidden')
+    else if (path === '/rate') console.error('HTTP 403 rate limit exceeded')
+    else if (path === '/success') return console.log(JSON.stringify({ title: notice }))
+    else if (path === '/html') return console.log(notice)
+    else if (path === '/stderr') console.error('HTTP 403 ' + notice + 'X'.repeat(40000))
+    else { console.error('HTTP 403'); console.log(' '.repeat(40000) + notice) }
+    process.exitCode = 1
+  `)
+  for (const path of ['/user', '/repos/demo/secret', '/html', '/stderr']) {
+    await assert.rejects(api('gitee', path), error => {
+      assert.ok(error instanceof ApiError)
+      assert.equal(error.code, 'blocked')
+      assert.match(error.message, /安全策略.*拦截/)
+      assert.doesNotMatch(error.message, /PRIVATE|html|登录|权限/)
+      return true
+    })
+  }
+  await assert.rejects(api('github', '/user'), { code: 'forbidden' })
+  await assert.rejects(api('gitee', '/forbidden'), { code: 'forbidden' })
+  await assert.rejects(api('gitee', '/rate'), { code: 'rate' })
+  assert.ok(await api('gitee', '/success'))
+})

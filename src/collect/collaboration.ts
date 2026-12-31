@@ -58,7 +58,7 @@ function state(raw: RawPull): Pull['state'] {
 }
 
 function failure(error: unknown) {
-  if (!(error instanceof ApiError) || ['auth', 'cancelled', 'missing'].includes(error.code)) throw error
+  if (!(error instanceof ApiError) || error.stopsPlatform || error.code === 'cancelled') throw error
   return error.code
 }
 
@@ -146,6 +146,7 @@ async function events(
 
 export async function collectCollaboration(
   repo: Repository, account: Account, session: Session, request: typeof api = api, signal?: AbortSignal,
+  onInterrupted?: (data: Omit<Collaboration, 'failures'>) => void,
 ): Promise<Collaboration> {
   const { platform, id: repoId } = repo
   if (platform !== account.platform) throw new ApiError('invalid')
@@ -195,19 +196,28 @@ export async function collectCollaboration(
       }
     }
   }
+  function completed() {
+    const recorded = results.flat()
+    return {
+      pulls: failures.pulls ? undefined : [...pulls.values()],
+      reviews: failures.reviews ? undefined : recorded.filter(row => row.kind === 'review'),
+      comments: failures.comments ? undefined : recorded.filter(row => row.kind === 'comment'),
+    }
+  }
+
   const workers = Array.from({ length: Math.min(4, tasks.length) }, worker)
   try {
     await Promise.all(workers)
   } catch (error) {
     controller.abort()
     await Promise.allSettled(workers)
+    if (error instanceof ApiError && error.stopsPlatform && onInterrupted) {
+      for (const [index, task] of tasks.entries()) {
+        if (!results[index]) failures[task.category] ??= error.code
+      }
+      onInterrupted(completed())
+    }
     throw error
   }
-  const recorded = results.flat()
-  return {
-    failures,
-    pulls: failures.pulls ? undefined : [...pulls.values()],
-    reviews: failures.reviews ? undefined : recorded.filter(row => row.kind === 'review'),
-    comments: failures.comments ? undefined : recorded.filter(row => row.kind === 'comment'),
-  }
+  return { failures, ...completed() }
 }

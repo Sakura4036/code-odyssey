@@ -18,18 +18,18 @@ test('limits concurrency independently across callers, and removes a cancelled q
     await setImmediate()
     active[platform]--
     return path
-  }), () => {})
+  }), () => {}, { giteeIntervalMs: 0 })
   const pending = Array.from({ length: 30 }, (_, i) => request(i % 2 ? 'github' : 'gitee', '/' + i))
   const controller = new AbortController()
   const cancelled = request('github', '/cancel', { signal: controller.signal })
   controller.abort()
   await assert.rejects(cancelled, { code: 'cancelled' })
   assert.equal((await Promise.all(pending)).length, 30)
-  assert.deepEqual(peak, { github: 5, gitee: 8 })
+  assert.deepEqual(peak, { github: 5, gitee: 3 })
 })
 
 test('provider failures abort in-flight requests and reject queued and future calls with the same cause', async () => {
-  for (const code of ['auth', 'missing', 'graphql'] as const) {
+  for (const code of ['auth', 'missing', 'blocked', 'graphql'] as const) {
     let started = 0
     let cancelled = 0
     const request = scheduledApi(fake(async (platform, path, signal) => {
@@ -64,7 +64,7 @@ test('two retries for transient failures, no automatic retry for permanent failu
     const request = scheduledApi(fake(() => {
       calls++
       throw new ApiError(code)
-    }), () => {}, { retryMs: 1, rateMs: 2 })
+    }), () => {}, { retryMs: 1, rateMs: 2, giteeIntervalMs: 0 })
     await assert.rejects(request('gitee', '/repos/secret'), { code })
     assert.equal(calls, ['timeout', 'transient', 'rate'].includes(code) ? 3 : 1)
   }
@@ -96,4 +96,33 @@ test('cancellation interrupts rate waits and prevents retries', async () => {
   }), () => controller.abort(), { rateMs: 10000 })
   await assert.rejects(request('gitee', '/a', { signal: controller.signal }), { code: 'cancelled' })
   assert.equal(calls, 1)
+})
+
+test('Gitee shares its three-starts-per-second limit across concurrent workers', async () => {
+  const times: number[] = []
+  const request = scheduledApi(fake(platform => {
+    if (platform === 'gitee') times.push(performance.now())
+    return 'ok'
+  }), () => {})
+  const batch = Array.from({ length: 4 }, (_, i) => request('gitee', '/r' + i))
+  await request('github', '/other')
+  assert.equal(times.length, 1)
+  await Promise.all(batch)
+  assert.ok(times[3] - times[0] >= 1000)
+})
+
+test('a Gitee block cancels delayed and queued starts, not GitHub', async () => {
+  let started = 0
+  const log: string[] = []
+  const request = scheduledApi(fake(platform => {
+    if (platform === 'github') return 'ok'
+    started++
+    throw new ApiError('blocked')
+  }), message => log.push(message), { giteeIntervalMs: 25 })
+  const batch = Array.from({ length: 8 }, (_, i) => assert.rejects(request('gitee', '/r' + i), { code: 'blocked' }))
+  await Promise.all(batch)
+  await assert.rejects(request('gitee', '/future'), { code: 'blocked' })
+  assert.equal(started, 1)
+  assert.equal(log.length, 1)
+  assert.equal(await request('github', '/other'), 'ok')
 })

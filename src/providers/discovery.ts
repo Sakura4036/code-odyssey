@@ -51,10 +51,10 @@ function repository(platform: Platform, raw: RestRepository): Repository {
   return result
 }
 
-export async function verifyRepository(account: Account, fullName: string, signal: AbortSignal): Promise<Repository> {
+export async function verifyRepository(account: Account, fullName: string, signal: AbortSignal, request = api): Promise<Repository> {
   if (!validName(fullName)) throw new ApiError('invalid')
   const path = '/repos/' + fullName.split('/').map(encodeURIComponent).join('/')
-  const result = repository(account.platform, await api<RestRepository>(account.platform, path, { signal }))
+  const result = repository(account.platform, await request<RestRepository>(account.platform, path, { signal }))
   if (result.fullName.toLowerCase() !== fullName.toLowerCase()) throw new ApiError('invalid')
   return result
 }
@@ -88,7 +88,7 @@ interface Hints {
   nodes: Map<string, string>
 }
 
-async function githubContributions(account: Account, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, hints: Hints) {
+async function githubContributions(account: Account, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, hints: Hints, request: typeof api) {
   const repoFields = 'repository { databaseId nameWithOwner defaultBranchRef{name} primaryLanguage{name} isFork parent{databaseId} }'
   const fields = groups.map(key => `${key}(maxRepositories:100) { ${repoFields} }`)
   const query = `query { viewer {
@@ -98,7 +98,7 @@ async function githubContributions(account: Account, from: number, to: number, s
       ${fields.join('\n')}
     }
   } }`
-  const response = await api<{
+  const response = await request<{
     data: { viewer: {
       id?: string
       databaseId?: number
@@ -143,11 +143,11 @@ async function githubContributions(account: Account, from: number, to: number, s
   return complete
 }
 
-async function accessible(platform: Platform, signal: AbortSignal, candidates: Map<string, Candidate>, empty: Set<string>, hints: Hints) {
+async function accessible(platform: Platform, signal: AbortSignal, candidates: Map<string, Candidate>, empty: Set<string>, hints: Hints, request: typeof api) {
   const seen = new Set<string>()
   for (let page = 1; ; page++) {
     const path = '/user/repos?per_page=100&page=' + page
-    const rows = await api<RestRepository[]>(platform, path, { signal })
+    const rows = await request<RestRepository[]>(platform, path, { signal })
     if (!Array.isArray(rows)) throw new ApiError('invalid')
     for (const row of rows) {
       const id = stableId(row?.id)
@@ -175,7 +175,7 @@ type HistoryNode = {
   }[] } } }
 }
 
-async function githubHistory(account: Account, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, hints: Hints, excluded: Set<string>) {
+async function githubHistory(account: Account, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, hints: Hints, excluded: Set<string>, request: typeof api) {
   const pending = [...hints.nodes].filter(([id]) => {
     const repo = candidates.get(id)!
     const name = repo.fullName.toLowerCase()
@@ -193,7 +193,7 @@ async function githubHistory(account: Account, from: number, to: number, signal:
         }
       } } }
     } } }`
-    const response = await api<{ data: { nodes: HistoryNode[] }, errors?: unknown[] }>('github', 'graphql', { query, signal })
+    const response = await request<{ data: { nodes: HistoryNode[] }, errors?: unknown[] }>('github', 'graphql', { query, signal })
     if (response?.errors?.length) complete = false
     const nodes = response?.data?.nodes
     if (!Array.isArray(nodes)) return false
@@ -227,12 +227,12 @@ type Activity = {
 }
 
 function recoverable(error: unknown): error is ApiError {
-  return error instanceof ApiError && !['auth', 'missing', 'cancelled', 'rate'].includes(error.code)
+  return error instanceof ApiError && !error.stopsPlatform && !['cancelled', 'rate'].includes(error.code)
 }
 
-async function giteeActivity(account: Account, excluded: Set<string>, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, empty: Set<string>) {
+async function giteeActivity(account: Account, excluded: Set<string>, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, empty: Set<string>, request: typeof api) {
   const path = '/users/' + encodeURIComponent(account.login) + '/events'
-  const events = await api<Activity[]>('gitee', path, { signal })
+  const events = await request<Activity[]>('gitee', path, { signal })
   if (!Array.isArray(events)) throw new ApiError('invalid')
   let complete = true
   for (const event of events) {
@@ -249,7 +249,7 @@ async function giteeActivity(account: Account, excluded: Set<string>, from: numb
     const existing = candidates.get(id)
     if (existing?.evidence === 'year') continue
     try {
-      const repo = existing ?? await verifyRepository(account, fullName, signal)
+      const repo = existing ?? await verifyRepository(account, fullName, signal, request)
       if (repo.id !== id) throw new ApiError('invalid')
       const evidence = qualifies && time >= from && time <= to ? 'year' : 'recent'
       candidates.set(id, { ...repo, evidence })
@@ -261,7 +261,7 @@ async function giteeActivity(account: Account, excluded: Set<string>, from: numb
   return complete
 }
 
-export async function discover(account: Account, session: Session, signal: AbortSignal, savedExclusions = new Set<string>()) {
+export async function discover(account: Account, session: Session, signal: AbortSignal, savedExclusions = new Set<string>(), request = api) {
   const { platform } = account
   const candidates = new Map<string, Candidate>()
   const warnings: string[] = []
@@ -281,18 +281,18 @@ export async function discover(account: Account, session: Session, signal: Abort
   const excluded = new Set([...savedExclusions, ...session.exclude.map(name => name.toLowerCase())])
   if (platform === 'github') {
     warnings.push('GitHub 年度提交、PR、审查每类最多返回 100 个仓库，可能遗漏旧仓库或仅有行评论的仓库。')
-    await attempt('年度贡献', () => githubContributions(account, from, to, signal, candidates, hints))
+    await attempt('年度贡献', () => githubContributions(account, from, to, signal, candidates, hints, request))
   }
   const empty = new Set<string>()
-  await attempt('可访问仓库', () => accessible(platform, signal, candidates, empty, hints))
+  await attempt('可访问仓库', () => accessible(platform, signal, candidates, empty, hints, request))
   if (platform === 'github') {
     warnings.push('GitHub 仅补查最近 100 个本人 PR 和各可查询默认分支最近 5 条本人提交，可能漏掉往年贡献。')
-    await attempt('默认分支提交', () => githubHistory(account, from, to, signal, candidates, hints, excluded))
+    await attempt('默认分支提交', () => githubHistory(account, from, to, signal, candidates, hints, excluded, request))
   }
   if (empty.size) warnings.push(`已跳过 ${empty.size} 个无默认分支的仓库。`)
   if (platform === 'gitee') {
     warnings.push('Gitee 仅抽查最近一页活动，无法覆盖全年或完整审查记录，可能遗漏旧仓库。')
-    await attempt('近期活动', () => giteeActivity(account, excluded, from, to, signal, candidates, empty))
+    await attempt('近期活动', () => giteeActivity(account, excluded, from, to, signal, candidates, empty, request))
   }
   return { candidates: [...candidates.values()], warnings, complete }
 }

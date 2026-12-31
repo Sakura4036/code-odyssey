@@ -7,8 +7,8 @@ export interface Account {
   login: string
 }
 
-export async function identity(platform: Platform, signal?: AbortSignal): Promise<Account> {
-  const user = await api<{ id?: unknown, login?: unknown } | null>(platform, '/user', { signal })
+export async function identity(platform: Platform, signal?: AbortSignal, request = api): Promise<Account> {
+  const user = await request<{ id?: unknown, login?: unknown } | null>(platform, '/user', { signal })
   const id = user?.id
   const login = user?.login
   const validId = typeof id === 'number' ? Number.isSafeInteger(id) && id > 0

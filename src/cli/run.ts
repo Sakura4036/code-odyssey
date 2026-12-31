@@ -1,5 +1,7 @@
 import { analyze } from '../analysis/facts.js'
-import { collect } from '../collect/run.js'
+import { collectScheduled } from '../collect/run.js'
+import { scheduledApi } from '../collect/requests.js'
+import { api } from '../providers/process.js'
 import { writeReports } from '../output/files.js'
 import { openReport } from '../output/open.js'
 import { createReport } from '../report/model.js'
@@ -10,11 +12,12 @@ import { selectRepositories } from './repositories.js'
 import { startSession } from './session.js'
 
 export async function run(options: GenerateOptions, prompt: Prompt, now: Date) {
-  const session = await startSession(options, prompt, now)
+  const request = scheduledApi(api, prompt.write)
+  const session = await startSession(options, prompt, now, request)
   prompt.write(`${session.year} 年（${session.timezone}）· ${session.platforms.join(', ')}`)
-  const repos = await selectRepositories(session, prompt)
+  const repos = await selectRepositories(session, prompt, request)
   prompt.write(`已确认 ${repos.length} 个仓库。`)
-  const sources = await collect(session, repos, prompt)
+  const sources = await collectScheduled(session, repos, prompt, request)
   const groups = await confirmGroups(sources, prompt)
   const facts = analyze(sources, session, groups)
   const report = createReport(facts, session)

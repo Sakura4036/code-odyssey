@@ -4,7 +4,7 @@ import { chooseRecovery } from '../cli/recovery.js'
 import type { Session } from '../cli/session.js'
 import type { Repository } from '../providers/discovery.js'
 import { api, ApiError } from '../providers/process.js'
-import { collectCollaboration, type Pull, type ReviewEvent } from './collaboration.js'
+import { collectCollaboration, type Collaboration, type Pull, type ReviewEvent } from './collaboration.js'
 import { collectCommits, type Commit } from './commits.js'
 import { collectDetails } from './queue.js'
 import { scheduledApi } from './requests.js'
@@ -40,7 +40,12 @@ interface Result {
 export async function collect(
   session: Session, repos: Repository[], prompt: Prompt, request: typeof api = api,
 ): Promise<Source[]> {
-  const dispatch = scheduledApi(request, prompt.write)
+  return collectScheduled(session, repos, prompt, scheduledApi(request, prompt.write))
+}
+
+export async function collectScheduled(
+  session: Session, repos: Repository[], prompt: Prompt, dispatch: typeof api,
+): Promise<Source[]> {
   const stopped = new Map<Platform, ApiError>()
   const controller = new AbortController()
   const signal = AbortSignal.any([controller.signal, prompt.signal])
@@ -81,10 +86,13 @@ export async function collect(
 
     async function collaboration() {
       if (source.pulls && source.reviews && source.comments) return []
-      const data = await collectCollaboration(repo, account, session, dispatch, signal)
-      if (data.pulls) source.pulls ??= data.pulls
-      if (data.reviews) source.reviews ??= data.reviews
-      if (data.comments) source.comments ??= data.comments
+      function keep(data: Omit<Collaboration, 'failures'>) {
+        if (data.pulls) source.pulls ??= data.pulls
+        if (data.reviews) source.reviews ??= data.reviews
+        if (data.comments) source.comments ??= data.comments
+      }
+      const data = await collectCollaboration(repo, account, session, dispatch, signal, keep)
+      keep(data)
       const problems: string[] = []
       for (const key of ['pulls', 'reviews', 'comments'] as const) {
         const code = data.failures[key]
@@ -101,12 +109,13 @@ export async function collect(
       }
       const error = part.reason
       if (!(error instanceof ApiError) || error.code === 'cancelled') throw error
-      if (error.code === 'auth' || error.code === 'missing') stopped.set(platform, error)
+      if (error.stopsPlatform) stopped.set(platform, error)
       if (index === 0 && source.commits) {
         const missing = source.commits.filter(c => !c.stats).length
         issues.push(`缺少 ${missing} 条提交的增删数，${error.message}`)
       } else {
-        issues.push(`${index === 1 ? '协作记录' : '提交列表'}未知，${error.message}`)
+        const missing = index === 0 ? labels.commits : categories.slice(1).filter(key => !source[key]).map(key => labels[key]).join('、')
+        issues.push(`${missing}未知，${error.message}`)
       }
     }
   }

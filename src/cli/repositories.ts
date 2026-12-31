@@ -1,5 +1,5 @@
 import { type Candidate, discover, type Repository, verifyRepository } from '../providers/discovery.js'
-import { ApiError } from '../providers/process.js'
+import { api, ApiError } from '../providers/process.js'
 import { choices, loadSelection, saveSelection, type RepositoryChoice } from '../state/selection.js'
 import { CliError, type Platform, resolveScope } from './args.js'
 import type { Prompt } from './prompt.js'
@@ -26,19 +26,7 @@ function nextSelection(previous: RepositoryChoice[], rows: Row[]) {
   return { repositories }
 }
 
-async function checkForks(chosen: Repository[], session: Session, prompt: Prompt) {
-  for (const [index, repo] of chosen.entries()) {
-    if (!repo.fork || repo.parentId) continue
-    const account = session.accounts.find(account => account.platform === repo.platform)!
-    const verified = await verifyRepository(account, repo.fullName, prompt.signal)
-    if (verified.id !== repo.id) {
-      throw new CliError('scope', `${key(repo)} 仓库身份已变更，请重新选择。`)
-    }
-    chosen[index] = verified
-  }
-}
-
-export async function selectRepositories(session: Session, prompt: Prompt): Promise<Repository[]> {
+export async function selectRepositories(session: Session, prompt: Prompt, request = api): Promise<Repository[]> {
   const restricted = session.repos.length > 0 || session.orgs.length > 0
   const temporary = restricted || session.exclude.length > 0
   const blocked = new Set(session.exclude.map(name => name.toLowerCase()))
@@ -46,14 +34,33 @@ export async function selectRepositories(session: Session, prompt: Prompt): Prom
   const rows = new Map<string, Row>()
   const history = new Map<Platform, RepositoryChoice[]>()
   let complete = true
+  const stopped = new Set<Platform>()
+
+  function stop(platform: Platform, error: unknown) {
+    if (!(error instanceof ApiError) || !error.stopsPlatform) throw error
+    stopped.add(platform)
+    complete = false
+    prompt.write(`${platform} 仓库选择已停止，本轮跳过该平台。${error.message}`)
+    if (stopped.size === session.accounts.length) throw error
+    for (const [id, row] of rows) if (row.repo.platform === platform) rows.delete(id)
+  }
+
+  async function verify(platform: string, fullName: string) {
+    const account = session.accounts.find(a => a.platform === platform)
+    if (!account) throw new CliError('scope', '请指定已选平台。')
+    if (stopped.has(account.platform)) return
+    try {
+      return await verifyRepository(account, fullName, prompt.signal, request)
+    } catch (error) {
+      stop(account.platform, error)
+    }
+  }
 
   async function add(name: string, expectedId?: string) {
     if (blocked.has(name.toLowerCase())) return
     const [platform, fullName] = name.split(':')
-    const account = session.accounts.find(a => a.platform === platform)
-    if (!account) throw new CliError('scope', '请指定已选平台。')
-    const existing = rows.get(name.toLowerCase())
-    const repo = existing?.repo ?? await verifyRepository(account, fullName, prompt.signal)
+    const repo = rows.get(name.toLowerCase())?.repo ?? await verify(platform, fullName)
+    if (!repo) return
     if (expectedId && repo.id !== expectedId) {
       prompt.write(`${name} 仓库身份已变更，不沿用上次选择。`)
       return
@@ -71,7 +78,13 @@ export async function selectRepositories(session: Session, prompt: Prompt): Prom
     const saved = new Map(previous.map(item => [item.id ?? item.fullName.toLowerCase(), item.state]))
     const visible = new Set<string>()
     const excluded = new Set([...saved].filter(([, state]) => state === 'excluded').map(([id]) => id))
-    const result = await discover(account, session, prompt.signal, excluded)
+    let result
+    try {
+      result = await discover(account, session, prompt.signal, excluded, request)
+    } catch (error) {
+      stop(platform, error)
+      continue
+    }
     for (const warning of result.warnings) prompt.write(warning)
     if (!result.complete) complete = false
     for (const { evidence, ...repo } of result.candidates) {
@@ -116,7 +129,6 @@ export async function selectRepositories(session: Session, prompt: Prompt): Prom
     if (!found) prompt.write('没有匹配的候选，可用 add 手动补入仓库。')
   }
 
-  const persist = !temporary && complete
   prompt.write(temporary ? '临时范围，不更新历史选择。' : complete
     ? '确认后保存本年选择和主动排除。' : '发现不完整，本轮不更新历史选择。')
   prompt.write('缺少年度证据的仓库仍可能有贡献，可用 add 补入旧仓库。')
@@ -124,7 +136,7 @@ export async function selectRepositories(session: Session, prompt: Prompt): Prom
   prompt.write('list 列表 · search 关键词 · all [平台] · org 组织 · add 或 remove owner/repo · done 确认范围 · q 取消')
   if (session.platforms.length > 1) prompt.write('双平台的组织和仓库需加 github: 或 gitee: 前缀。')
 
-  while (true) {
+  selection: while (true) {
     const answer = await prompt.ask('选仓 [done]：')
     const [command, ...args] = (answer || 'done').split(/\s+/)
     const value = args.join(' ')
@@ -140,8 +152,19 @@ export async function selectRepositories(session: Session, prompt: Prompt): Prom
       const confirm = await prompt.ask('输入 y 确认，回车返回选择，q 取消：')
       if (confirm === 'q') throw new CliError('cancelled', '已取消。')
       if (!/^(y|yes)$/i.test(confirm)) continue
-      await checkForks(chosen, session, prompt)
-      if (persist) {
+      for (const [index, repo] of chosen.entries()) {
+        if (!repo.fork || repo.parentId) continue
+        const verified = await verify(repo.platform, repo.fullName)
+        if (!verified) {
+          list()
+          continue selection
+        }
+        if (verified.id !== repo.id) {
+          throw new CliError('scope', `${key(repo)} 仓库身份已变更，请重新选择。`)
+        }
+        chosen[index] = verified
+      }
+      if (!temporary && complete) {
         for (const account of session.accounts) {
           const visible = [...rows.values()].filter(row => row.repo.platform === account.platform)
           if (visible.length) await saveSelection(account, session.year, nextSelection(history.get(account.platform)!, visible))

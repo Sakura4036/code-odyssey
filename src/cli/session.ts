@@ -1,5 +1,5 @@
 import { type Account, identity } from '../providers/identity.js'
-import { ApiError } from '../providers/process.js'
+import { api, ApiError } from '../providers/process.js'
 import { CliError, currentYear, type GenerateOptions, parseYear, type Platform, resolveScope } from './args.js'
 import type { Prompt } from './prompt.js'
 
@@ -9,17 +9,19 @@ export interface Session extends GenerateOptions {
   accounts: Account[]
 }
 
-export async function startSession(options: GenerateOptions, prompt: Prompt, now = new Date()): Promise<Session> {
+export async function startSession(options: GenerateOptions, prompt: Prompt, now = new Date(), request = api): Promise<Session> {
   const cutoff = now.toISOString()
   const available: Account[] = []
+  let blocked = false
   const requested: Platform[] = options.platforms.length ? options.platforms : ['github', 'gitee']
   for (const platform of requested) {
     try {
-      const account = await identity(platform, prompt.signal)
+      const account = await identity(platform, prompt.signal, request)
       available.push(account)
       prompt.write(`${platform} 已登录 @${account.login}`)
     } catch (error) {
       if (!(error instanceof ApiError) || error.code === 'cancelled') throw error
+      if (error.code === 'blocked') blocked = true
       const tool = platform === 'github' ? 'gh' : 'gitee'
       let hint = ''
       if (error.code === 'missing') hint = `请安装 ${tool} 后运行 ${tool} auth login。`
@@ -28,6 +30,7 @@ export async function startSession(options: GenerateOptions, prompt: Prompt, now
     }
   }
   if (!available.length) {
+    if (blocked) throw new CliError('unavailable', '没有可用平台，请在访问恢复后重试。')
     throw new CliError('unavailable', '没有可用账号，请检查登录状态或调整 --platform 后重试。')
   }
   if (available.length < options.platforms.length) {

@@ -7,7 +7,7 @@ class Pool {
   private readonly pending = new Set<() => void>()
   readonly stop = new AbortController()
 
-  constructor(private limit: number) {}
+  constructor(private limit: number, private spacing = 0) {}
 
   cancelled(): ApiError {
     return this.stop.signal.reason ?? new ApiError('cancelled')
@@ -36,7 +36,6 @@ class Pool {
   }
 
   private next = 0
-  private spacing = 0
 
   slowDown(ms: number) {
     this.limit = Math.max(1, Math.floor(this.limit / 2))
@@ -59,9 +58,9 @@ class Pool {
 
 export function scheduledApi(
   request: typeof api, progress: (message: string) => void,
-  { retryMs = 250, rateMs = 2000 } = {},
+  { retryMs = 250, rateMs = 2000, giteeIntervalMs = 334 } = {},
 ): typeof api {
-  const pools = { github: new Pool(5), gitee: new Pool(8) }
+  const pools = { github: new Pool(5), gitee: new Pool(3, giteeIntervalMs) }
   return async function<T>(platform: Platform, path: string, options: Parameters<typeof api>[2] = {}): Promise<T> {
     const pool = pools[platform]
     const signal = AbortSignal.any([pool.stop.signal, ...(options.signal ? [options.signal] : [])])
@@ -85,7 +84,10 @@ export function scheduledApi(
           return result
         } catch (error) {
           if (!(error instanceof ApiError) || signal.aborted) throw error
-          if (error.code === 'auth' || error.code === 'missing') pool.stop.abort(error)
+          if (error.stopsPlatform) {
+            pool.stop.abort(error)
+            if (error.code === 'blocked') progress(platform + ' ' + error.message)
+          }
           if (error.code === 'rate') limited(rateMs * 2 ** attempt)
           if (attempt >= 2 || !['rate', 'transient', 'timeout'].includes(error.code)) throw error
           if (error.code !== 'rate') await delay(retryMs * 2 ** attempt, undefined, { signal })
