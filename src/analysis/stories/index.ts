@@ -62,7 +62,9 @@ export function selectStories(facts: Facts, session: Session, personaId?: string
     for (const sha of shas) used.add(sha)
     const template = rule.variants[order % rule.variants.length]
     const text = template.replace(/\{(\w+)\}/g, (_, key: string) => String(hit.fields[key]))
-    const quotes = hit.events.map(c => ({ title: firstLine(c.title), url: c.url }))
+    const quotes = hit.events.map(c => ({
+      title: firstLine(c.title), url: hit.repoKey ? c.urlsByRepo[hit.repoKey] : c.url,
+    }))
     const date = hit.events[0]?.date ?? hit.fields.date
     chosen.push({ id: rule.id, text, quotes, ...(typeof date === 'string' ? { date } : {}) })
   }

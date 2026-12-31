@@ -9,6 +9,7 @@ import { content } from '../../src/content/index.js'
 import { storyKeys } from '../../src/content/story-keys.js'
 import { analyze } from '../../src/analysis/facts.js'
 import { selectStories } from '../../src/analysis/stories/index.js'
+import { createReport } from '../../src/report/model.js'
 
 test('first-line classification respects Conventional Commits, bilingual wording and negation', () => {
   for (const [title, expected] of [
@@ -139,4 +140,35 @@ test('pure collaboration distinguishes review events from PR counts and suppress
   assert.ok(!result.evidence.find(e => e.id === 'reviewed-count'))
   const partial = stories({ ...activity, reviews: undefined })
   assert.deepEqual(partial.stories.map(s => s.id), ['line-comments'])
+})
+
+test('same-repo sequence and line-count quotes follow their actual source, not the first SHA occurrence', () => {
+  const a = commit(1, '收工', '22:04')
+  const b = commit(2, 'fix: 修正时区', '22:17')
+  const mirror = (rows: Commit[]) => {
+    const result = source(rows.map(c => ({ ...c, authorId: '2', url: c.url.replace('github.com', 'gitee.com') })), '2')
+    result.repo.platform = 'gitee'
+    return result
+  }
+  for (const [id, gitee] of [
+    ['after-hours', mirror([a, b])],
+    ['lines-404', mirror([{ ...a, stats: { additions: 404, deletions: 0 } }])],
+  ] as const) {
+    const facts = analyze([gitee, source([a])], session)
+    const report = createReport(facts, session)
+    const item = report.stories.find(story => story.id === id)
+    assert.deepEqual(item?.quotes, gitee.commits!.map(({ title, url }) => ({ title, url })))
+    assert.equal(selectStories(facts, session).evidence.find(hit => hit.id === id)?.repoKey, 'gitee:2')
+    assert.doesNotMatch(JSON.stringify(report), /github\.com|urlsByRepo|statsRepoKey|repoKey|shas/)
+  }
+})
+
+test('language-count stories require complete commit enumeration', () => {
+  const sources = ['C', 'Python', 'Go'].map((language, i) => {
+    const row = source([commit(i, 'update', '13:35')], String(i + 1))
+    row.repo.language = language
+    return row
+  })
+  assert.ok(stories(...sources).evidence.some(e => e.id === 'many-languages'))
+  assert.ok(!stories(...sources, { ...source([]), commits: undefined }).evidence.some(e => e.id === 'many-languages'))
 })

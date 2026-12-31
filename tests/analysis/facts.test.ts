@@ -188,3 +188,15 @@ test('D4 incomplete commit enumeration cannot establish zero dates, peaks or str
   assert.equal(display.peakMonth, undefined)
   assert.equal(display.peakHour, undefined)
 })
+
+test('D5 keeps the selected counts and their original URL together across sources', () => {
+  const mirror = { ...gitee, commits: [{ ...gitee.commits![0], url: 'https://gitee.com/lab/alpha/commit/' + A.sha }] }
+  const incomplete = { ...github, commits: [{ ...A, stats: undefined }] }
+  for (const [primary, selected] of [[incomplete, 'gitee:8'], [github, 'github:10']] as const) {
+    const facts = analyze([mirror, primary], session, group)
+    const first = facts.commits[0]
+    assert.equal(first.statsRepoKey, selected)
+    assert.deepEqual(first.urlsByRepo, { 'github:10': A.url, 'gitee:8': mirror.commits[0].url })
+    assert.doesNotMatch(JSON.stringify(facts.display), /urlsByRepo|statsRepoKey|commit\//)
+  }
+})

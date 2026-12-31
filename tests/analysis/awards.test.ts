@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { analyze } from '../../src/analysis/facts.js'
 import { awards } from '../../src/analysis/awards.js'
+import { metrics } from '../../src/analysis/metrics.js'
+import { personality } from '../../src/analysis/personality.js'
 import type { Session } from '../../src/cli/session.js'
 import type { Source } from '../../src/collect/run.js'
 
@@ -88,4 +90,26 @@ test('repository rewards count accepted groups while SHA-based awards remain glo
   }
   assert.equal(grouped.proofs['first-commit'][0].value, 5)
   assert.equal(split.proofs['first-commit'][0].value, 5)
+})
+
+test('D2 language attribution can shrink after a missing repository is recovered', () => {
+  const inputs = ['TypeScript', 'Python', 'Rust', 'Python'].map((language, i) => {
+    const input = source(1, String(i + 1))
+    input.repo.language = language
+    input.commits![0].sha = 'abca'[i].repeat(40)
+    return input
+  })
+  inputs[3].pulls = [{
+    platform: 'github', repoId: '4', authorId: '1', number: 1, state: 'open', createdAt: '2026-01-01T12:00:00Z',
+  }]
+  const check = (last: Source, expected: number | undefined, eligible: boolean) => {
+    const facts = analyze([...inputs.slice(0, 3), last], session)
+    assert.equal(metrics(facts).languages, expected)
+    assert.equal(awards(facts).achievements.find(a => a.id === 'badge-20')?.unlocked, eligible)
+    assert.equal(personality(facts).scores.find(p => p.id === 'polyglot')?.eligible, eligible)
+    assert.equal(facts.display.pulls, 1)
+  }
+  check({ ...inputs[3], commits: [] }, 3, true)
+  check({ ...inputs[3], commits: undefined }, undefined, false)
+  check(inputs[3], 2, false)
 })

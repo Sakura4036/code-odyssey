@@ -42,6 +42,8 @@ export interface FactCommit extends Commit {
   hour: number
   language: string
   repoKeys: string[]
+  urlsByRepo: Record<string, string>
+  statsRepoKey?: string
   groupKeys: string[]
 }
 
@@ -135,9 +137,17 @@ function aggregate(sources: Source[], membership: Map<string, string>, local: Re
         Number.isSafeInteger(pair.deletions) && pair.deletions >= 0 ? pair : undefined
       const existing = bySha.get(sha)
       if (!existing) {
-        bySha.set(sha, { ...commit, sha, stats, ...local(commit.authoredAt), language, repoKeys: [repoKey], groupKeys: [groupKey] })
+        bySha.set(sha, {
+          ...commit, sha, stats, ...local(commit.authoredAt), language,
+          repoKeys: [repoKey], groupKeys: [groupKey], urlsByRepo: { [repoKey]: commit.url },
+          statsRepoKey: stats ? repoKey : undefined,
+        })
       } else {
-        existing.stats ??= stats
+        existing.urlsByRepo[repoKey] ??= commit.url
+        if (!existing.stats && stats) {
+          existing.stats = stats
+          existing.statsRepoKey = repoKey
+        }
         if (!existing.repoKeys.includes(repoKey)) existing.repoKeys.push(repoKey)
         if (!existing.groupKeys.includes(groupKey)) existing.groupKeys.push(groupKey)
         if (!existing.language) existing.language = language

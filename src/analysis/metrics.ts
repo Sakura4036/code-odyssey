@@ -33,7 +33,8 @@ export function metrics({ display: d, commits, complete }: Facts): Values {
   const exact = complete.commits && d.commits > 0
   return {
     ...values,
-    languages: observed(d.languages.length), commitRepos: observed(groups.length),
+    languages: complete.commits ? d.languages.length : undefined,
+    commitRepos: observed(groups.length),
     nightCommits: observed(night.length), nightDays: days(night),
     morningCommits: observed(morning.length), morningDays: days(morning),
     weekendCommits: observed(weekend.length), weekendDays: days(weekend),

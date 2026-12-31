@@ -20,7 +20,7 @@ function lines(commit: FactCommit, emit: Emit) {
   if (!commit.stats) return
   const { additions, deletions } = commit.stats
   const total = additions + deletions
-  const offer = (id: Id, count = total) => emit({ id, value: count, fields: { count }, events: [commit] })
+  const offer = (id: Id, count = total) => emit({ id, value: count, fields: { count }, events: [commit], repoKey: commit.statsRepoKey })
   if (total === 1) offer('one-line')
   if (total === 404) offer('lines-404')
   if (total === 1024) offer('lines-1024')
