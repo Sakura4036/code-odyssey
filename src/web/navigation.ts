@@ -22,6 +22,7 @@ function local(target: EventTarget | null) {
 function scrolls(target: EventTarget | null, stage: HTMLElement, direction: number) {
   for (let node: Element | null = target instanceof Element ? target : stage; node; node = node.parentElement) {
     if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) {
+      if (node !== stage) return true
       if (direction > 0 ? node.scrollTop + node.clientHeight < node.scrollHeight - 1 : node.scrollTop > 1) return true
     }
     if (node === stage) break
@@ -59,11 +60,13 @@ export function mountJourney(app: HTMLElement, report: Report, chapters: Chapter
   let index = -1
   let controller = new AbortController()
   let lockedUntil = 0
+  let lastDirection = 0
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   for (const [i, chapter] of chapters.entries()) {
     const jump = () => {
-      if (directory.open) directory.close()
-      show(i)
+      const fromMenu = directory.open
+      if (fromMenu) directory.close()
+      show(i, fromMenu)
     }
     const item = button(chapter.label, jump, 'directory-item')
     item.dataset.target = chapter.id
@@ -74,12 +77,16 @@ export function mountJourney(app: HTMLElement, report: Report, chapters: Chapter
     trail.append(point)
   }
 
-  function show(i: number) {
+  function show(i: number, direct = false) {
     if (!chapters[i] || index === i) return
+    const direction = Math.sign(i - index)
+    const started = performance.now()
+    if (!direct && started < lockedUntil && (!reduced.matches || direction === lastDirection)) {
+      stage.focus({ preventScroll: true })
+      return
+    }
     const chapter = chapters[i]
     const previous = chapters[index]?.scene
-    const direction = Math.sign(i - index)
-    if (index >= 0) lockedUntil = performance.now() + (reduced.matches ? 80 : 350)
     controller.abort()
     controller = new AbortController()
     index = i
@@ -88,8 +95,8 @@ export function mountJourney(app: HTMLElement, report: Report, chapters: Chapter
     stage.setAttribute('aria-label', chapter.label)
     stage.style.setProperty('--entry-offset', direction * 15 + 'px')
     const view = chapter.render(report, {
-      go: id => show(chapters.findIndex(c => c.id === id)),
-      next: () => show(i + 1), prev: () => show(i - 1), signal: controller.signal,
+      go: id => show(chapters.findIndex(c => c.id === id), true),
+      next: () => show(i + 1, reduced.matches), prev: () => show(i - 1, reduced.matches), signal: controller.signal,
     })
     view.classList.add('chapter')
     stage.replaceChildren(view)
@@ -108,10 +115,15 @@ export function mountJourney(app: HTMLElement, report: Report, chapters: Chapter
     }
     if (previous !== undefined) stage.focus({ preventScroll: true })
     document.dispatchEvent(new CustomEvent('odyssey:scene', { detail: { scene: chapter.scene, previous, direction, id: chapter.id } }))
+    if (previous !== undefined) {
+      lastDirection = direction
+      const duration = reduced.matches ? 160 : previous === chapter.scene ? 410 : 870
+      lockedUntil = Math.max(started + duration, performance.now() + 120)
+    }
   }
 
   function blocked(target: EventTarget | null) {
-    return local(target) || document.querySelector('dialog[open]') || performance.now() < lockedUntil
+    return local(target) || document.querySelector('dialog[open]')
   }
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey || blocked(event.target)) return
@@ -123,29 +135,40 @@ export function mountJourney(app: HTMLElement, report: Report, chapters: Chapter
     show(index + direction)
   })
   let delta = 0
-  let lastWheel = 0
+  let lastWheel = -Infinity
+  let consumed = false
   document.addEventListener('wheel', event => {
     if (event.ctrlKey || event.defaultPrevented || !event.deltaY) return
     const now = performance.now()
     const gap = now - lastWheel
     lastWheel = now
-    if (gap > 180 || Math.sign(delta) !== Math.sign(event.deltaY)) delta = 0
-    if (blocked(event.target) || scrolls(event.target, stage, event.deltaY)) return
+    if (gap > 180) {
+      consumed = false
+      delta = 0
+    }
+    if (consumed) return
+    if (blocked(event.target) || scrolls(event.target, stage, event.deltaY)) {
+      consumed = true
+      return
+    }
+    if (Math.sign(delta) !== Math.sign(event.deltaY)) delta = 0
     delta += event.deltaY * (event.deltaMode ? 24 : 1)
     if (Math.abs(delta) >= 54) {
+      consumed = true
       show(index + Math.sign(delta))
-      delta = 0
     }
   }, { passive: true })
   let start: Touch | undefined
+  let startScroll = 0
   stage.addEventListener('touchstart', event => {
+    startScroll = stage.scrollTop
     start = event.touches.length === 1 && !blocked(event.target) ? event.touches[0] : undefined
   }, { passive: true })
   stage.addEventListener('touchcancel', () => { start = undefined })
   stage.addEventListener('touchend', event => {
     const from = start
     start = undefined
-    if (!from || event.defaultPrevented || blocked(event.target)) return
+    if (!from || event.defaultPrevented || blocked(event.target) || stage.scrollTop !== startScroll) return
     const dx = from.clientX - event.changedTouches[0].clientX
     const dy = from.clientY - event.changedTouches[0].clientY
     const motion = Math.abs(dx) > Math.abs(dy) ? dx : dy
