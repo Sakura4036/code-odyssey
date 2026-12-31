@@ -6,16 +6,18 @@
 
 ![暗夜守望者的贡献日历。月光下的小船驶过灯塔，全年 421 次贡献点亮了 114 天。](docs/images/calendar.png)
 
-## 先玩一份示例
+## 在线体验
 
-下载或克隆仓库后，用浏览器打开下面任一 HTML 文件，点「启航」。示例用虚构数据生成，无需安装依赖或登录。
+点击任意角色卡，选「启航」开始旅程。三份示例都用虚构数据生成，无需安装或登录。
 
-| [暗夜守望者](examples/night.html) | [全栈游侠](examples/ranger.html) | [合并守门人](examples/guard.html) |
+| [暗夜守望者](https://sakura4036.github.io/code-odyssey/night.html) | [全栈游侠](https://sakura4036.github.io/code-odyssey/ranger.html) | [合并守门人](https://sakura4036.github.io/code-odyssey/guard.html) |
 | :---: | :---: | :---: |
-| ![暗夜守望者角色卡](docs/images/night.png) | ![全栈游侠角色卡](docs/images/ranger.png) | ![合并守门人角色卡](docs/images/guard.png) |
+| [![暗夜守望者角色卡](docs/images/night.png)](https://sakura4036.github.io/code-odyssey/night.html) | [![全栈游侠角色卡](docs/images/ranger.png)](https://sakura4036.github.io/code-odyssey/ranger.html) | [![合并守门人角色卡](docs/images/guard.png)](https://sakura4036.github.io/code-odyssey/guard.html) |
 | 404 次提交，高峰在凌晨 4 点 | 12 个仓库，涵盖 7 种主要语言 | 提交了 32 次，贡献度怎么到了 99？ |
 
 用方向键、滚轮或滑动翻页。想先看结局？从目录跳到「年度人格」，在雪岭开宝箱。到了末页，可以展开年度汇总，也可以换称号、配色和画幅，下载自己的 PNG 角色卡。
+
+想离线体验？下载或克隆仓库后，用浏览器打开 [examples](examples/) 里的任一 HTML 文件。
 
 ## 生成自己的年报
 
