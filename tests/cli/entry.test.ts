@@ -76,3 +76,18 @@ test('unattended options reject ambiguous authorizations before platform discove
   assert.equal(command.noOpen, true)
   assert.equal(command.refresh, false)
 })
+
+test('fast collection is explicit, scoped to Gitee and accepts opt-in local roots', () => {
+  const regular = parseArgs(['--platform', 'gitee'])
+  assert.equal(regular.mode, 'generate')
+  assert.ok(!regular.fast)
+  const fast = parseArgs(['--fast', '--platform', 'gitee,github', '--git-root', '.', '--git-root', 'src', '--git-root', '.'])
+  assert.equal(fast.mode, 'generate')
+  assert.equal(fast.fast, true)
+  assert.deepEqual(fast.gitRoots, [resolve('.'), resolve('src')])
+  for (const args of [
+    ['--git-root', '.'], ['--fast', '--platform', 'github'], ['--fast', '--git-root', entry],
+    ['--fast', '--git-root', ''], ['--fast', '--clear-cache'],
+  ]) assert.throws(() => parseArgs(args))
+  assert.match(run('--help').stdout, /--fast[^\n]*Gitee/)
+})

@@ -12,6 +12,10 @@ export interface Repository {
   fork?: boolean
   parentId?: string
   large?: boolean
+  createdAt?: string
+  pushedAt?: string
+  updatedAt?: string
+  openIssues?: number
 }
 
 export interface Candidate extends Repository {
@@ -22,6 +26,9 @@ type RestRepository = {
   node_id?: string
   stargazers_count?: number
   open_issues_count?: number
+  created_at?: string
+  pushed_at?: string
+  updated_at?: string
   id?: number | string
   full_name?: string
   default_branch?: string
@@ -47,6 +54,12 @@ function repository(platform: Platform, raw: RestRepository): Repository {
     throw new ApiError('invalid')
   }
   const result: Repository = { platform, id, fullName: raw.full_name, defaultBranch: raw.default_branch }
+  if (platform === 'gitee') {
+    if (typeof raw.created_at === 'string' && Number.isFinite(Date.parse(raw.created_at))) result.createdAt = raw.created_at
+    if (typeof raw.pushed_at === 'string' && Number.isFinite(Date.parse(raw.pushed_at))) result.pushedAt = raw.pushed_at
+    if (typeof raw.updated_at === 'string' && Number.isFinite(Date.parse(raw.updated_at))) result.updatedAt = raw.updated_at
+    if (Number.isSafeInteger(raw.open_issues_count)) result.openIssues = raw.open_issues_count
+  }
   if (platform === 'github' && Math.max(raw.stargazers_count ?? 0, raw.open_issues_count ?? 0) >= 1000) result.large = true
   if (typeof raw.language === 'string' && raw.language) result.language = raw.language
   if (typeof raw.fork === 'boolean') result.fork = raw.fork

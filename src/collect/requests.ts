@@ -5,6 +5,7 @@ import { type api, ApiError } from '../providers/process.js'
 class Pool {
   private active = 0
   private readonly pending = new Set<() => void>()
+  private readonly cursors = new Set<() => void>()
   readonly stop = new AbortController()
 
   constructor(private limit: number, private spacing = 0) {}
@@ -13,24 +14,25 @@ class Pool {
     return this.stop.signal.reason ?? new ApiError('cancelled')
   }
 
-  async acquire(signal: AbortSignal) {
+  async acquire(signal: AbortSignal, cursor: boolean) {
     if (signal.aborted) throw this.cancelled()
     if (this.active < this.limit) {
       this.active++
       return
     }
+    const queue = cursor ? this.cursors : this.pending
     await new Promise<void>((resolve, reject) => {
       const start = () => {
-        this.pending.delete(start)
+        queue.delete(start)
         signal.removeEventListener('abort', cancel)
         this.active++
         resolve()
       }
       const cancel = () => {
-        this.pending.delete(start)
+        queue.delete(start)
         reject(this.cancelled())
       }
-      this.pending.add(start)
+      queue.add(start)
       signal.addEventListener('abort', cancel, { once: true })
     })
   }
@@ -52,7 +54,8 @@ class Pool {
 
   release() {
     this.active--
-    if (this.active < this.limit) this.pending.values().next().value?.()
+    const queue = this.cursors.size ? this.cursors : this.pending
+    if (this.active < this.limit) queue.values().next().value?.()
   }
 }
 
@@ -68,7 +71,7 @@ export function scheduledApi(
       pool.slowDown(ms)
       progress(`${platform} 请求受到限流，降低并发并等待 ${Math.ceil(ms / 1000)} 秒。`)
     }
-    await pool.acquire(signal)
+    await pool.acquire(signal, platform === 'gitee' && path.includes('/events?limit=100'))
     try {
       for (let attempt = 0; ; attempt++) {
         await pool.pace(signal)

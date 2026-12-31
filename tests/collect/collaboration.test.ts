@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { Platform } from '../../src/cli/args.js'
 import type { Session } from '../../src/cli/session.js'
 import { collectCollaboration, collectCore } from '../../src/collect/collaboration.js'
+import { emptyActivity } from '../../src/collect/gitee-activity.js'
 import { type api, ApiError } from '../../src/providers/process.js'
 
 const before = '2025-12-31T15:59:59Z'
@@ -19,6 +20,7 @@ function collect(
     fields?: Parameters<typeof collectCollaboration>[6]
     issues?: (path: string) => unknown
     interrupted?: Parameters<typeof collectCollaboration>[5]
+    fast?: Parameters<typeof collectCollaboration>[8]
   } = {},
 ) {
   const account = { id: '7', login: 'fern', platform }
@@ -35,7 +37,7 @@ function collect(
     return await respond(path.slice('/repos/lab/demo/pulls'.length), options?.signal) as T
   }
   if (config.core) return collectCore(repo, account, session, request, signal, config.interrupted)
-  return collectCollaboration(repo, account, session, request, signal, config.interrupted, config.fields)
+  return collectCollaboration(repo, account, session, request, signal, config.interrupted, config.fields, undefined, config.fast)
 }
 
 test('own pulls use creation year and current state, never query reviews on own PRs', async () => {
@@ -360,4 +362,234 @@ test('core interruption during merge verification preserves complete issue and i
     issues: [{ platform: 'gitee', repoId: '42', number: 'I1', userId: '7', at: start }],
     pulls: [{ platform: 'gitee', repoId: '42', number: 10, authorId: '7', createdAt: start, state: 'merged' }],
   })
+})
+
+test('Gitee uses activity to select high-volume PR details, only actual logs and line events count', async () => {
+  const activity = emptyActivity()
+  activity.merges.set(5, start)
+  activity.merges.set(6, start)
+  activity.reviews.add(5).add(6).add(10)
+  activity.comments.add(10)
+  const list = Array.from({ length: 80 }, (_, i) => ({ ...pull, number: i + 1, merged_at: '2026-01-08T00:00:00Z' }))
+  const paths: string[] = []
+  const data = await collect('gitee', path => {
+    if (path.startsWith('?')) return list
+    paths.push(path)
+    if (path.includes('/comments')) return path.startsWith('/10/') ? [line] : []
+    return [
+      { ...review, user: path.startsWith('/5/') ? user : other, action_type: 'merged_pr', created_at: start },
+      { ...review, id: 2, action_type: 'check_pass', created_at: start },
+    ]
+  }, undefined, { fast: { activity: async () => activity } })
+  assert.deepEqual(paths.sort(), ['/10/comments?comment_type=diff_comment&per_page=100&page=1', '/10/operate_logs', '/5/operate_logs', '/6/operate_logs'])
+  assert.deepEqual(data.merges?.map(e => e.number), [5])
+  assert.deepEqual(data.reviews?.map(e => e.number), [5, 6, 10])
+  assert.deepEqual(data.comments?.map(e => e.number), [10])
+  assert.deepEqual(data.failures, {})
+})
+
+test('fast mode pairs own merge actions with the PR list and checks conflicts, boundaries and other PRs in logs', async () => {
+  const at = '2026-01-05T20:50:04Z'
+  const activity = emptyActivity()
+  const pulls = Array.from({ length: 16 }, (_, i) => ({
+    ...pull, number: i + 1, user: i === 4 ? other : user, created_at: start,
+    state: i === 5 || i === 6 ? 'open' : 'merged', merged_by: i === 5 || i === 7 ? other : user,
+    merged_at: i === 3 ? start : i === 6 ? null : at,
+  }))
+  activity.selfMerges = new Map()
+  for (const pr of pulls) {
+    if (pr.user === user) activity.opened.add(pr.number)
+    if (pr.number > 8) continue
+    activity.merges.set(pr.number, pr.merged_at ?? at)
+    if (pr.number !== 3) activity.selfMerges.set(pr.number, pr.number === 2 ? start : pr.merged_at ?? at)
+  }
+  activity.reviews.add(5)
+  const paths: string[] = []
+  const data = await collect('gitee', path => {
+    if (path.startsWith('?')) return pulls
+    paths.push(path)
+    return [{ ...review, user: /^\/(2|6|8)\//.test(path) ? other : user, action_type: 'merged_pr', created_at: at }]
+  }, undefined, { fast: { activity: async () => activity } })
+  assert.deepEqual(paths.sort(), [2, 3, 4, 5, 6, 7, 8].map(n => '/' + n + '/operate_logs'))
+  assert.deepEqual(data.merges?.map(e => e.number), [1, 3, 4, 5, 7])
+  assert.equal(data.merges?.[0].at, at)
+  assert.deepEqual(data.failures, {})
+})
+
+test('a refreshed review replaces its old record even when triggered only by assignment', async () => {
+  const at = '2026-01-05T20:50:04Z'
+  const activity = emptyActivity()
+  const pulls = Array.from({ length: 16 }, (_, i) => ({
+    ...pull, number: i + 1, assignees: i ? [] : [{ ...user, accept: true }], merged_at: at,
+  }))
+  const old = { userId: '7', repoId: '42', number: 1, platform: 'gitee', id: '12', at, kind: 'review' } as const
+  const data = await collect('gitee', path => {
+    if (path.startsWith('?')) return pulls
+    assert.equal(path, '/1/operate_logs')
+    return [{ ...review, id: 13, action_type: 'check_pass', created_at: at }]
+  }, undefined, { fast: { activity: async () => activity, prior: { merges: [], pulls: [], comments: [], reviews: [old] } } })
+  assert.deepEqual(data.reviews?.map(r => r.id), ['13'])
+})
+
+test('large Gitee PR lists page the author and recover another person’s older PR from the activity index', async () => {
+  const at = '2026-01-05T20:50:04Z'
+  const activity = emptyActivity()
+  activity.opened.add(101)
+  activity.merges.set(102, at)
+  activity.reviews.add(102)
+  const paths: string[] = []
+  const result = await collect('gitee', path => {
+    paths.push(path)
+    if (path.includes('author=fern')) return [{ ...pull, number: 101, user, created_at: at, merged_at: null }]
+    if (path.startsWith('?') && path.endsWith('page=1')) {
+      return Array.from({ length: 100 }, (_, i) => ({ ...pull, number: i + 1, merged_at: at }))
+    }
+    if (path === '/102/operate_logs') return [
+      { ...review, id: 13, action_type: 'check_pass', created_at: at },
+      { ...review, id: 14, action_type: 'merged_pr', created_at: at },
+    ]
+    return []
+  }, undefined, { fast: { activity: async () => activity } })
+  assert.deepEqual(result.pulls?.map(p => p.number), [101])
+  assert.deepEqual(result.merges?.map(e => e.number), [102])
+  assert.deepEqual(result.reviews?.map(r => r.number), [102])
+  assert.deepEqual(result.failures, {})
+  assert.equal(paths.length, 3)
+})
+
+test('a Gitee author mismatch falls back to unfiltered PR pages', async () => {
+  const at = '2026-01-05T20:50:04Z'
+  const activity = emptyActivity()
+  activity.opened.add(101)
+  let fallback = false
+  const result = await collect('gitee', path => {
+    if (path.includes('author=fern')) return []
+    if (path.endsWith('page=1')) return Array.from({ length: 100 }, (_, i) => ({ ...pull, number: i + 1, merged_at: at }))
+    if (path.endsWith('page=2')) {
+      fallback = true
+      return [{ ...pull, number: 101, user, created_at: at, merged_at: null }]
+    }
+    assert.fail(path)
+  }, undefined, { fast: { activity: async () => activity } })
+  assert.ok(fallback)
+  assert.deepEqual(result.pulls?.map(p => p.number), [101])
+  assert.deepEqual(result.failures, {})
+})
+
+test('a fast merge-only retry still checks author coverage when the first attempt needed full logs', async () => {
+  const at = '2026-03-01T04:00:00Z'
+  const first = Array.from({ length: 13 }, (_, i) => ({ ...pull, user, number: i + 1, created_at: at, merged_at: at }))
+  const activity = emptyActivity()
+  let logs = 0
+  const result = await collect('gitee', path => {
+    if (path.startsWith('?')) return first
+    logs++
+    return [{ action_type: 'merged_pr', user, created_at: at }]
+  }, undefined, { fields: ['merges'], fast: { activity: async () => activity } })
+  assert.equal(logs, 13)
+  assert.equal(result.merges?.length, 13)
+  assert.equal(result.pulls, undefined)
+})
+
+test('a review log can prove a merge missed by the activity index without a second log request', async () => {
+  const at = '2026-02-01T12:00:00Z'
+  const activity = emptyActivity()
+  activity.reviews.add(1)
+  const pulls = Array.from({ length: 15 }, (_, i) => ({ ...pull, number: i + 1, merged_at: at }))
+  const logs: string[] = []
+  const data = await collect('gitee', path => {
+    if (path.startsWith('?')) return pulls
+    logs.push(path)
+    return [{ ...review, id: 12, action_type: 'merged_pr', created_at: at },
+      { ...review, id: 13, action_type: 'check_pass', created_at: at }]
+  }, undefined, { fast: { activity: async () => activity } })
+  assert.deepEqual(logs, ['/1/operate_logs'])
+  assert.deepEqual(data.merges?.map(e => e.number), [1])
+  assert.deepEqual(data.reviews?.map(e => e.number), [1])
+})
+
+test('a conflicting merged_by on an author-filtered page requires a log even when the actor and dates match', async () => {
+  const at = '2026-03-01T04:00:00Z'
+  const activity = emptyActivity()
+  activity.opened.add(101)
+  activity.merges.set(101, at)
+  activity.selfMerges = new Map([[101, at]])
+  let logs = 0
+  const data = await collect('gitee', path => {
+    if (path.includes('author=fern')) return [{ ...pull, number: 101, user, created_at: at, state: 'merged', merged_at: at }]
+    if (path.startsWith('?')) return Array.from({ length: 100 }, (_, i) => ({ ...pull, number: i + 1, merged_at: at }))
+    assert.equal(path, '/101/operate_logs')
+    logs++
+    return [{ action_type: 'merged_pr', user: other, created_at: at }]
+  }, undefined, { fast: { activity: async () => activity } })
+  assert.equal(logs, 1)
+  assert.deepEqual(data.merges, [])
+  assert.deepEqual(data.failures, {})
+})
+
+test('an author-filtered list still finds an older merge when all recent PRs are mine and open', async () => {
+  const at = '2026-03-01T04:00:00Z'
+  const activity = emptyActivity()
+  const own = Array.from({ length: 100 }, (_, i) => ({
+    number: i + 2, user, created_at: at, state: 'open',
+  }))
+  for (const pr of own) activity.opened.add(pr.number)
+  activity.merges.set(1, at)
+  activity.reviews.add(1)
+  let logs = 0
+  const data = await collect('gitee', path => {
+    if (path.startsWith('?')) return path.endsWith('page=1') ? own : []
+    if (path === '/1/operate_logs') {
+      logs++
+      return [{ action_type: 'merged_pr', user, created_at: at }]
+    }
+    return []
+  }, undefined, { fast: { activity: async () => activity } })
+  assert.deepEqual(data.merges?.map(e => e.number), [1])
+  assert.equal(logs, 1)
+  assert.deepEqual(data.failures, {})
+})
+
+test('older reviews outside filtered PR pages recover recorded merges even when merge hints are absent', async () => {
+  const at = '2026-03-01T04:00:00Z'
+  const activity = emptyActivity()
+  activity.reviews = new Set([1, 2, 3])
+  const logs: string[] = []
+  const data = await collect('gitee', path => {
+    if (path.includes('author=fern')) return []
+    if (path.startsWith('?')) return Array.from({ length: 100 }, (_, i) => ({
+      number: i + 5, user: other, state: 'open', created_at: at,
+    }))
+    logs.push(path)
+    const result = [{ ...review, id: 12, action_type: 'check_pass', created_at: at }]
+    if (path !== '/3/operate_logs') result.push({
+      ...review, id: 13, user: path.startsWith('/1/') ? user : other, action_type: 'merged_pr', created_at: at,
+    })
+    return result
+  }, undefined, { fast: { activity: async () => activity } })
+  assert.deepEqual(logs.sort(), [1, 2, 3].map(n => '/' + n + '/operate_logs'))
+  assert.deepEqual(data.merges?.map(m => m.number), [1])
+  assert.equal(data.reviews?.length, 3)
+  assert.deepEqual(data.failures, {})
+})
+
+test('current contradictory merger evidence forces a log check even with an unchanged time', async () => {
+  const at = '2026-03-01T04:00:00Z'
+  const activity = emptyActivity()
+  const prior = {
+    pulls: [], comments: [], reviews: [],
+    merges: [{ platform: 'gitee' as const, repoId: '42', number: 1, userId: '7', at }],
+  }
+  let logs = 0
+  const data = await collect('gitee', path => {
+    if (path.startsWith('?')) return Array.from({ length: 14 }, (_, i) => ({
+      ...pull, number: i + 1, state: 'merged', merged_at: at, merged_by: other,
+    }))
+    assert.equal(path, '/1/operate_logs')
+    logs++
+    return [{ action_type: 'merged_pr', user: other, created_at: at }]
+  }, undefined, { fast: { activity: async () => activity, prior } })
+  assert.deepEqual(data.merges, [])
+  assert.equal(logs, 1)
+  assert.deepEqual(data.failures, {})
 })

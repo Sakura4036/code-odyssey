@@ -1,6 +1,7 @@
-import type { DisplayFacts } from '../../analysis/facts.js'
+import { formatCoverage, type DisplayFacts } from '../../analysis/facts.js'
 import type { Report } from '../../report/model.js'
 import { button, el } from '../dom.js'
+import { lineNote } from './coverage.js'
 
 const format = new Intl.NumberFormat('zh-CN')
 const number = (value: number) => format.format(value)
@@ -57,7 +58,8 @@ type Column = typeof columns[number][0]
 
 function breakdown(facts: DisplayFacts, repositories: boolean) {
   const rows = repositories ? facts.repositories : facts.platforms
-  const available = columns.filter(([key]) => rows.some(row => row[key] !== undefined))
+  const coverage = rows.some(row => row.lineCoverage?.eligible)
+  const available = columns.filter(([key]) => (key === 'changes' && coverage) || rows.some(row => row[key] !== undefined))
   const label = repositories ? '贡献仓库' : '平台'
   const heading = el('tr', '', el('th', '', label))
   const body = el('tbody')
@@ -92,7 +94,9 @@ function breakdown(facts: DisplayFacts, repositories: boolean) {
       title.scope = 'row'
       return el('tr', '', title, ...available.map(([column]) => {
         const count = row[column]
-        return el('td', '', count === undefined ? '—' : number(count))
+        const cell = el('td', '', count === undefined ? '—' : number(count))
+        if (column === 'changes' && row.lineCoverage?.eligible) cell.append(el('small', '', formatCoverage(row.lineCoverage)))
+        return cell
       }))
     }))
     scroll.scrollTop = 0
@@ -101,10 +105,12 @@ function breakdown(facts: DisplayFacts, repositories: boolean) {
   for (const [column, title] of available) {
     const th = el('th')
     th.scope = 'col'
-    if (repositories && ['contributions', 'commits', 'activeDays', 'changes'].includes(column)) {
+    if (repositories && ['contributions', 'commits', 'activeDays', 'changes'].includes(column) &&
+        rows.some(row => row[column] !== undefined)) {
       th.append(button(title, () => draw(column)))
       controls.set(column, th)
     } else th.append(title)
+    if (column === 'changes' && coverage) th.append(el('small', '', '行数覆盖率'))
     heading.append(th)
   }
   draw(repositories && controls.has('contributions') ? 'contributions' : undefined)
@@ -124,7 +130,10 @@ function details(facts: DisplayFacts) {
   if (facts.months.length) section('每月贡献', monthly(facts.months))
   const code = numbers(['合并提交', facts.mergeCommits], ['新增行数', facts.additions], ['删除行数', facts.deletions],
     ['变更行数', facts.changes], ['净增行数', facts.net])
-  if (facts.commits && code.childElementCount) section('代码变更', code)
+  const note = lineNote(facts)
+  const changes: HTMLElement[] = note ? [el('p', 'summary-formula', note)] : []
+  if (facts.commits && code.childElementCount) changes.push(code)
+  if (changes.length) section('代码变更', ...changes)
   if (facts.languages.length) {
     section('仓库主语言 · ' + facts.languages.length + ' 种', el('div', 'summary-tags',
       ...facts.languages.map(language => el('span', '', language))))
@@ -145,6 +154,8 @@ function details(facts: DisplayFacts) {
     '「本人 PR 已合并」统计当年发起、采集时已合并的 PR，不限执行人。审查与行评不计贡献度。同一 PR 多次审查或行评，只计为参与审查 1 个 PR。',
     '变更为新增与删除之和，净增为两者之差。主语言只统计有提交且归属明确的种类。',
   ]
+  if (note) notes.unshift('行数覆盖率按已采集的非合并提交计算，只有新增与删除行数均已核实的提交才计入行数。')
+  if (facts.lineCoverage) notes.unshift('精简模式依据 Gitee 动态筛选协作记录，可能遗漏独立审查和部分提交历史。如需完整核验，请使用常规模式。')
   section('统计口径', ...notes.map(note => el('p', '', note)))
   return content
 }

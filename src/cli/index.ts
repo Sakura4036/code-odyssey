@@ -21,8 +21,10 @@ const help = `Code Odyssey · 代码奇旅
   --also-gitee                自动模式从双平台采集另生成仅 Gitee 报告
   --allow-partial             自动模式保留已核实数据，默认缺项时失败
   --png                       同时导出竖版角色卡，需 Playwright Chromium
-  --refresh                   忽略本次所选范围的详情缓存
-  --clear-cache               单独清理详情缓存
+  --fast                      Gitee 精简采集，动态筛选协作，增删显示核实覆盖率
+  --git-root 目录             配合 --fast 从本地 Git 只读补充增删，可重复
+  --refresh                   忽略本次所选范围的详情和快照缓存
+  --clear-cache               单独清理详情和快照缓存
   --help                      查看帮助
   --version                   查看版本
 
@@ -40,7 +42,7 @@ try {
       console.log(version)
       break
     case 'clear-cache':
-      console.log(`已清理 ${await clearCache()} 条详情缓存。`)
+      console.log(`已清理 ${await clearCache()} 条详情缓存（含 Gitee 精简采集快照）。`)
       break
     case 'generate': {
       const prompt = createPrompt(options.auto)

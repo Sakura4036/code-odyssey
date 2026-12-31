@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { lstatSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs as parse } from 'node:util'
 
@@ -13,6 +13,8 @@ export interface GenerateOptions {
   exportJson: boolean
   noOpen: boolean
   refresh: boolean
+  fast?: boolean
+  gitRoots?: string[]
   auto?: boolean
   alsoGitee?: boolean
   allowPartial?: boolean
@@ -96,6 +98,7 @@ function readFlags(args: string[]) {
       repo: single, org: single, exclude: single,
       auto: boolean, 'also-gitee': boolean, 'allow-partial': boolean, include: single, mirror: single, png: boolean,
       refresh: boolean, 'no-open': boolean, 'export-json': boolean,
+      fast: boolean, 'git-root': single,
     } }).values
   } catch {
     throw new CliError('usage', '未知参数或缺少参数值，请用 --help 查看用法。')
@@ -142,6 +145,19 @@ export function parseArgs(argv: string[], now = new Date()): Command {
     if (platforms.length !== 2) throw new CliError('scope', '--also-gitee 和 --mirror 需要两个平台。')
   }
   if (flags.include && (flags.repo || flags.org)) throw new CliError('scope', '--include 仅与自动发现一起使用，限定范围请用 --repo 或 --org。')
+  if (flags.fast && platforms.length && !platforms.includes('gitee')) throw new CliError('scope', '--fast 仅加速 Gitee，请选择包含 gitee 的平台范围。')
+  if (flags['git-root'] && !flags.fast) throw new CliError('usage', '--git-root 需要 --fast。')
+  const gitRoots = new Set<string>()
+  for (const path of flags['git-root'] ?? []) {
+    const root = resolve(path)
+    try {
+      if (path.trim() && lstatSync(root).isDirectory()) {
+        gitRoots.add(root)
+        continue
+      }
+    } catch {}
+    throw new CliError('scope', '--git-root 需要一个可以读取的本地目录，不能为链接。')
+  }
   const mirrors = new Set<string>()
   for (const pair of flags.mirror ?? []) {
     const [left, right, extra] = pair.toLowerCase().split('=')
@@ -155,6 +171,7 @@ export function parseArgs(argv: string[], now = new Date()): Command {
   }
   const options: GenerateOptions = {
     mode: 'generate', timezone, platforms,
+    ...(flags.fast ? { fast: true, gitRoots: [...gitRoots] } : {}),
     year: year ? parseYear(year, timezone, now) : undefined,
     output: directory(unique(flags.output, 'output') ?? '.'),
     exportJson: !!flags['export-json'], auto: !!flags.auto, alsoGitee: !!flags['also-gitee'], allowPartial: !!flags['allow-partial'],

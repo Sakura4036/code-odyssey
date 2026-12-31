@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { githubPages, githubQuery } from '../providers/github.js'
 import type { Platform } from '../cli/args.js'
 import type { Session } from '../cli/session.js'
 import type { Repository } from '../providers/discovery.js'
 import type { Account } from '../providers/identity.js'
 import { api, ApiError } from '../providers/process.js'
+import type { Activity } from './gitee-activity.js'
 import { inYear } from './window.js'
 
 interface PullKey {
@@ -48,10 +50,14 @@ interface RawPull {
   number: number
   user?: { id: unknown }
   created_at: string
+  updated_at?: string
+  comments?: number
+  review_comments?: number
   state: string
   merged_at?: string | null
   merged?: boolean
   merged_by?: { id: unknown } | null
+  assignees?: { id: unknown, accept?: boolean }[]
 }
 
 function stableId(value: unknown): string {
@@ -210,17 +216,18 @@ function mergeTime(times: string[], listed: RawPull['merged_at'], session: Sessi
   return earliest
 }
 
-async function giteeMerger(get: Get, key: PullKey, row: MergeEvidence, account: Account, session: Session) {
+async function giteeMerger(get: Get, key: PullKey, row: MergeEvidence | undefined, account: Account, session: Session) {
   const logs = await get('/pulls/' + key.number + '/operate_logs')
   if (!Array.isArray(logs)) throw new ApiError('invalid')
   const merges = logs.filter(row => row?.action_type === 'merged_pr')
+  if (!merges.length && !row) return
   if (!merges.length) throw new ApiError('invalid')
   const userId = stableId(merges[0].user?.id)
   const times = merges.map(log => {
     if (stableId(log.user?.id) !== userId) throw new ApiError('invalid')
     return time(log.created_at)
   })
-  const at = mergeTime(times, row.merged_at, session)
+  const at = mergeTime(times, row?.merged_at, session)
   if (userId === account.id && inYear(at, session)) return { ...key, userId, at }
 }
 
@@ -232,6 +239,35 @@ export interface CollaborationProgress {
   comments: Map<number, ReviewEvent[]>
   merges: Map<number, { listed: MergeEvidence['merged_at'], event?: ContributionEvent }>
   write(message: string): void
+}
+
+export interface FastCollaboration {
+  activity(): Promise<Activity>
+  prior?: Required<Pick<Collaboration, 'merges' | 'comments' | 'reviews' | 'pulls'>>
+  closedList?: { previous?: string, current?: string, reused?: boolean }
+}
+
+function closedListStamp(rows: RawPull[], session: Session) {
+  if (!rows.length || rows.length > 12 || new Set(rows.map(r => String(r.number))).size !== rows.length) return
+  const before = Date.parse(session.cutoff) - 86_400_000
+  for (const row of rows) {
+    const updated = Date.parse(row.updated_at ?? '')
+    if (row.state !== 'merged' && row.state !== 'closed' || !(Date.parse(row.created_at) <= updated && updated <= before)) return
+    if (row.state === 'merged' || row.merged || row.merged_at) {
+      if (!(Date.parse(row.merged_at ?? '') <= before) || nearBoundary(row.merged_at, session)) return
+    }
+  }
+  const fields = rows.map(r => [
+    r.number, r.user?.id, r.created_at, r.updated_at, r.state, r.merged, r.merged_at, r.merged_by?.id,
+    r.comments, r.review_comments, Array.isArray(r.assignees) && r.assignees.map(a => [a?.id, a?.accept]),
+  ])
+  return createHash('sha256').update(JSON.stringify(fields)).digest('hex')
+}
+
+function nearBoundary(at: string | null | undefined, session: Session) {
+  const ms = Date.parse(at ?? '')
+  return !Number.isFinite(ms) ||
+    inYear(new Date(ms - 300_000).toISOString(), session) !== inYear(new Date(ms + 300_000).toISOString(), session)
 }
 
 async function githubActivity(
@@ -339,7 +375,7 @@ export function collectCore(
 export async function collectCollaboration(
   repo: Repository, account: Account, session: Session, request: typeof api = api, signal?: AbortSignal,
   onInterrupted?: Interrupted, fields: readonly Field[] = ['issues', 'pulls', 'merges', 'reviews', 'comments'],
-  progress?: CollaborationProgress,
+  progress?: CollaborationProgress, fast?: FastCollaboration,
 ): Promise<Collaboration> {
   const { platform, id: repoId } = repo
   if (platform !== account.platform) throw new ApiError('invalid')
@@ -355,9 +391,110 @@ export async function collectCollaboration(
   const data: Omit<Collaboration, 'failures'> = {}
   const pulls = new Map<number, Pull>()
   const others = new Set<number>()
+  const assigned = new Set<number>()
+  const consistent = new Set<number>()
+  const conflicts = new Set<number>()
   const candidates = new Map<number, MergeEvidence>()
   const wanted = new Set(fields)
+  let activity: Promise<Activity> | undefined
+
+  function visit(row: RawPull) {
+    const number = Number(stableId(row.number))
+    if (!Number.isSafeInteger(number)) throw new ApiError('invalid')
+    if (wanted.has('merges')) {
+      try {
+        if (state(row) === 'merged' && (platform === 'gitee' || !row.merged_at || inYear(time(row.merged_at), session))) {
+          candidates.set(number, { number, merged_at: row.merged_at, merged_by: row.merged_by })
+        }
+      } catch (error) {
+        failures.merges = failure(error)
+      }
+    }
+    if (fast || wanted.has('pulls') || wanted.has('reviews') || wanted.has('comments')) {
+      let authorId
+      try {
+        authorId = stableId(row.user?.id)
+        if (authorId !== account.id) {
+          others.add(number)
+          if (fast && Array.isArray(row.assignees) && row.assignees.some(a =>
+            String(a?.id) === account.id && a?.accept === true)) assigned.add(number)
+        } else if (fast || wanted.has('pulls')) {
+          if (fast) {
+            if (row.state !== 'merged' || row.merged === false ||
+                row.merged_by != null && String(row.merged_by.id) !== account.id) conflicts.add(number)
+            if (!conflicts.has(number)) consistent.add(number)
+            else consistent.delete(number)
+          }
+          const createdAt = time(row.created_at)
+          if (inYear(createdAt, session)) {
+            pulls.set(number, { platform, repoId, number, authorId, createdAt, state: state(row) })
+          }
+        }
+      } catch (error) {
+        const code = failure(error)
+        if (wanted.has('pulls')) failures.pulls = code
+        if (!authorId && wanted.has('reviews')) failures.reviews = code
+        if (!authorId && wanted.has('comments')) failures.comments = code
+      }
+    }
+    if (fast && platform === 'gitee' && !activity && (others.size > 12 || candidates.size > 12)) {
+      activity = fast.activity()
+      activity.catch(() => {})
+    }
+    return String(number)
+  }
+
+  async function listPulls() {
+    const all = '/pulls?state=all'
+    if (fast?.closedList) fast.closedList.current = undefined
+    if (platform !== 'gitee' || !fast || !wanted.has('pulls')) return pages(get, all, visit)
+    const first = await get(all + '&per_page=100&page=1')
+    if (!Array.isArray(first) || first.length > 100) throw new ApiError('invalid')
+    for (const row of first) {
+      if (!row || typeof row !== 'object') throw new ApiError('invalid')
+      visit(row)
+    }
+    if (first.length < 100) {
+      if (fast.closedList && wanted.has('merges') && wanted.has('comments') && wanted.has('reviews')) {
+        fast.closedList.current = closedListStamp(first, session)
+      }
+      return
+    }
+    const mine = new Map<number, RawPull>()
+    await pages<RawPull>(get, all + '&author=' + encodeURIComponent(account.login), row => {
+      const id = stableId(row.number)
+      const number = Number(id)
+      if (!Number.isSafeInteger(number)) throw new ApiError('invalid')
+      if (stableId(row.user?.id) === account.id) {
+        const { user, created_at, state, merged, merged_at, merged_by } = row
+        mine.set(number, { number, user, created_at, state, merged, merged_at, merged_by })
+      }
+      return id
+    })
+    const annual = await (activity ??= fast.activity())
+    const known = new Set(fast.prior?.pulls.map(p => p.number))
+    const missing = [...annual.opened, ...pulls.keys(), ...known].some(n => !mine.has(n))
+    const unseen = [...mine.values()].some(row =>
+      inYear(time(row.created_at), session) && !known.has(row.number) && !annual.opened.has(row.number))
+    if (missing || unseen) {
+      progress?.write(`gitee:${repo.fullName} 作者筛选与动态不一致，重新枚举 PR。`)
+      return pages(get, all, visit)
+    }
+    for (const row of mine.values()) visit(row)
+    for (const n of annual.reviews) if (!mine.has(n)) others.add(n)
+    for (const event of [...fast.prior?.reviews ?? [], ...fast.prior?.comments ?? []]) {
+      if (!mine.has(event.number)) others.add(event.number)
+    }
+    if (wanted.has('merges')) {
+      for (const { number, at } of fast.prior?.merges ?? []) {
+        const n = Number(number)
+        if (!candidates.has(n) && !mine.has(n)) candidates.set(n, { number: n, merged_at: at })
+      }
+    }
+  }
+
   async function enumerate() {
+    if (fast?.closedList) fast.closedList.reused = false
     if (wanted.has('issues')) {
       try {
         data.issues = await issues(get, repo, account, session)
@@ -368,56 +505,74 @@ export async function collectCollaboration(
     const dependent = fields.filter(field => field !== 'issues')
     if (!dependent.length) return false
     try {
-      await pages<RawPull>(get, '/pulls?state=all', row => {
-        const number = Number(stableId(row.number))
-        if (!Number.isSafeInteger(number)) throw new ApiError('invalid')
-        if (wanted.has('merges')) {
-          try {
-            if (state(row) === 'merged' && (platform === 'gitee' || !row.merged_at || inYear(time(row.merged_at), session))) {
-              candidates.set(number, { number, merged_at: row.merged_at, merged_by: row.merged_by })
-            }
-          } catch (error) {
-            failures.merges = failure(error)
-          }
-        }
-        if (wanted.has('pulls') || wanted.has('reviews') || wanted.has('comments')) {
-          let authorId
-          try {
-            authorId = stableId(row.user?.id)
-            if (authorId !== account.id) others.add(number)
-            else if (wanted.has('pulls')) {
-              const createdAt = time(row.created_at)
-              if (inYear(createdAt, session)) {
-                pulls.set(number, { platform, repoId, number, authorId, createdAt, state: state(row) })
-              }
-            }
-          } catch (error) {
-            const code = failure(error)
-            if (wanted.has('pulls')) failures.pulls = code
-            if (!authorId && wanted.has('reviews')) failures.reviews = code
-            if (!authorId && wanted.has('comments')) failures.comments = code
-          }
-        }
-        return String(number)
-      })
+      await listPulls()
     } catch (error) {
       const code = failure(error)
       for (const field of dependent) failures[field] = code
       return false
     }
     if (wanted.has('pulls') && !failures.pulls) data.pulls = [...pulls.values()]
+    const list = fast?.closedList
+    if (list?.current && list.current === list.previous && fast?.prior && !(await fast.activity()).latest) {
+      list.reused = true
+      data.merges = fast.prior.merges
+      data.reviews = fast.prior.reviews
+      data.comments = fast.prior.comments
+      progress?.write(`gitee:${repo.fullName} 已核对已结束的 PR 列表和近期动态，复用协作明细。`)
+      return false
+    }
     return true
   }
 
   async function details() {
     const tasks: { number: number, category: Detail }[] = []
     const results: ReviewEvent[][] = []
-    const merged: ContributionEvent[] = []
-    for (const number of new Set([...candidates.keys(), ...others])) {
-      if (candidates.has(number)) tasks.push({ number, category: 'merges' })
+    const merged = new Map<number, ContributionEvent>()
+    const numbers = new Set([...candidates.keys(), ...others])
+    let hints: Activity | undefined
+    if (platform === 'gitee' && fast && (activity || numbers.size > 12)) {
+      const annual = await (activity ?? fast.activity())
+      const known = new Set(fast.prior?.pulls.map(p => p.number))
+      if ([...pulls.keys()].every(n => known.has(n) || annual.opened.has(n))) {
+        hints = annual
+        if (wanted.has('merges')) {
+          for (const number of annual.merges.keys()) {
+            if (!candidates.has(number)) candidates.set(number, { number })
+            numbers.add(number)
+          }
+        }
+      } else progress?.write(`gitee:${repo.fullName} 动态未覆盖发起记录，改为逐条核验。`)
+    }
+    const previous = hints && fast?.prior
+    const priorMerges = new Map(previous?.merges.map(e => [Number(e.number), e]))
+    const refresh = { reviews: new Set<number>(), comments: new Set<number>() }
+    for (const number of numbers) {
+      const candidate = candidates.get(number)
+      const review = others.has(number) && wanted.has('reviews') &&
+        (!hints || hints.reviews.has(number) || (assigned.size <= 12 && assigned.has(number)))
+      if (candidate) {
+        const prior = priorMerges.get(number)
+        const at = hints?.selfMerges?.get(number)
+        const boundary = nearBoundary(candidate.merged_at, session)
+        if (at && !boundary && consistent.has(number) && pulls.has(number) && Date.parse(at) === Date.parse(candidate.merged_at!)) {
+          merged.set(number, { platform, repoId, number, userId: account.id, at })
+        } else if (!hints || hints.merges.has(number) || review || boundary ||
+            prior && (Date.parse(prior.at) !== Date.parse(candidate.merged_at!) || conflicts.has(number) ||
+              candidate.merged_by != null && String(candidate.merged_by.id) !== account.id)) {
+          tasks.push({ number, category: 'merges' })
+        } else if (prior) merged.set(number, prior)
+      } else if (hints && review && wanted.has('merges')) {
+        tasks.push({ number, category: 'merges' })
+      }
       if (!others.has(number)) continue
-      if (wanted.has('reviews')) tasks.push({ number, category: 'reviews' })
-      if (wanted.has('comments')) tasks.push({ number, category: 'comments' })
+      if (review) {
+        refresh.reviews.add(number)
+        tasks.push({ number, category: 'reviews' })
+      }
+      if (wanted.has('comments') && (!hints || hints.comments.has(number))) {
+        refresh.comments.add(number)
+        tasks.push({ number, category: 'comments' })
+      }
     }
     let completed = 0
     let reused = 0
@@ -435,18 +590,19 @@ export async function collectCollaboration(
           const key = { platform, repoId, number }
           if (category === 'merges') {
             const previous = progress?.merges.get(number)
-            const listed = candidates.get(number)!.merged_at
+            const candidate = candidates.get(number)
+            const listed = candidate?.merged_at
             const cached = previous && previous.listed === listed
             if (cached) reused++
             const event = cached ? previous.event : platform === 'github'
-              ? await githubMerger(get, key, candidates.get(number)!, account, session)
+              ? await githubMerger(get, key, candidate!, account, session)
               : await giteeMerger(path => {
                 const request = get(path)
-                if (wanted.has('reviews') && others.has(number) && !failures.reviews) logs.set(number, request)
+                if (refresh.reviews.has(number) && !failures.reviews) logs.set(number, request)
                 return request
-              }, key, candidates.get(number)!, account, session)
+              }, key, candidate, account, session)
             progress?.merges.set(number, { listed, event })
-            if (event) merged[index] = event
+            if (event) merged.set(number, event)
             results[index] = []
           } else {
             const shared = category === 'reviews' && logs.get(number)
@@ -476,17 +632,23 @@ export async function collectCollaboration(
       }
       throw error
     } finally {
+      if (wanted.has('merges') && !failures.merges) data.merges = [...numbers].flatMap(n => merged.get(n) ?? [])
       const recorded = results.flat()
-      if (wanted.has('merges') && !failures.merges) data.merges = merged.filter(Boolean)
-      if (wanted.has('reviews') && !failures.reviews) data.reviews = recorded.filter(row => row.kind === 'review')
-      if (wanted.has('comments') && !failures.comments) data.comments = recorded.filter(row => row.kind === 'comment')
+      for (const category of ['reviews', 'comments'] as const) {
+        if (!wanted.has(category) || failures[category]) continue
+        const kept = previous?.[category].filter(e => others.has(e.number) && !refresh[category].has(e.number)) ?? []
+        const kind = category === 'reviews' ? 'review' : 'comment'
+        data[category] = [...kept, ...recorded.filter(row => row.kind === kind)]
+      }
     }
   }
   try {
     if (await enumerate()) await details()
     return { ...data, failures }
   } catch (error) {
-    if (error instanceof ApiError && error.stopsPlatform) onInterrupted?.(data)
+    if (error instanceof ApiError) onInterrupted?.(data)
     throw error
+  } finally {
+    await activity?.catch(() => {})
   }
 }

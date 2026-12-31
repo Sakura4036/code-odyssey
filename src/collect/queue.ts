@@ -2,6 +2,7 @@ import { readDetail, writeDetail } from '../cache/details.js'
 import type { Session } from '../cli/session.js'
 import type { Repository } from '../providers/discovery.js'
 import type { Account } from '../providers/identity.js'
+import { localStats } from '../providers/local-git.js'
 import { api, ApiError } from '../providers/process.js'
 import { fetchStats, type Stats } from '../providers/stats.js'
 import type { Commit } from './commits.js'
@@ -53,8 +54,19 @@ export async function collectDetails(
     })
   }
   const hits = details.size
-  const pending = shas.filter(sha => !details.has(sha))
   const github = repo.platform === 'github'
+  const fast = session.fast && !github
+  let pending = shas.filter(sha => !details.has(sha))
+  if (fast && session.gitRoots?.length && pending.length) {
+    const local = await localStats(session.gitRoots, repo, pending, stop)
+    for (const [sha, stats] of local) record(sha, stats)
+    pending = pending.filter(sha => !details.has(sha))
+  }
+  const local = details.size - hits
+  if (fast) {
+    if (pending.length > 10) pending = []
+    progress?.(`gitee:${repo.fullName} 增删共 ${shas.length} 条，缓存命中 ${hits}，本地 Git ${local}，待查 ${pending.length}，略过 ${shas.length - details.size - pending.length}。`)
+  }
   const size = github ? 40 : 1
   const count = Math.ceil(pending.length / size)
 
@@ -63,11 +75,11 @@ export async function collectDetails(
   let completed = 0
   let nextUpdate = 1
   function update() {
-    if (!progress || stop.aborted) return
+    if (!progress || stop.aborted || fast && !pending.length) return
     const remaining = pending.length - completed
     const seconds = Math.ceil((performance.now() - started) * remaining / Math.max(1, completed) / 1000)
     const eta = remaining && completed < 10 ? '估算中' : `${seconds} 秒`
-    progress(`${repo.platform}:${repo.fullName} 详情 ${hits + completed}/${shas.length}，缓存命中 ${hits}，失败 ${failures.size}，本仓详情预计剩余 ${eta}`)
+    progress(`${repo.platform}:${repo.fullName} 详情 ${hits + local + completed}/${shas.length}，缓存命中 ${hits}，失败 ${failures.size}，本仓详情预计剩余 ${eta}`)
   }
   update()
   await run(count, github ? 2 : 6, async index => {
@@ -92,5 +104,5 @@ export async function collectDetails(
     const stats = details.get(current.sha)
     return stats ? { ...current, stats } : current
   })
-  return { commits: enriched, failures, hits }
+  return { commits: enriched, failures, hits, local }
 }

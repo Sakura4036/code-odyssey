@@ -90,6 +90,43 @@ test('unknown language and line totals do not create an empty stop', async t => 
   assert.deepEqual(await route(page), ['repos'])
 })
 
+for (const known of [0, 1, 2]) {
+  test('精简模式的代码与语言、仓库变更量使用相同覆盖率 ' + known + '/2', async t => {
+    const { sources: [, gitee], session } = profile('full')
+    gitee.commits = gitee.commits!.slice(0, 2)
+    gitee.commits.forEach((c, i) => { c.stats = i < known ? { additions: 500002, deletions: 500008 } : undefined })
+    const fast = { ...session, fast: true }
+    const { page, errors, requests } = await offline(t, createReport(analyze([gitee], fast), fast), {
+      viewport: { width: 360, height: 640 }, isMobile: true,
+    })
+    const stage = page.locator('#stage')
+    await jump(page, 'lines')
+    const text = await stage.innerText()
+    const rate = `行数覆盖率 ${known * 50}%（${known}/2）`
+    assert.ok(text.includes(rate), text)
+    if (known) {
+      assert.match(text, /仅统计已核实/)
+      assert.ok(text.includes(`净减 ${known * 6} 行`))
+    } else {
+      assert.match(text, /暂无已核实的增删行数/)
+      assert.doesNotMatch(text, /净增|净减|\+0|−0/)
+    }
+    await jump(page, 'repos')
+    const sort = page.getByRole('button', { name: '已核实变更量', exact: true })
+    if (known) {
+      await sort.click()
+      assert.ok((await stage.locator('.rail-details').innerText()).includes(rate))
+      const count = stage.locator('.rail-list button b')
+      assert.equal(await count.innerText(), (known * 1000010).toLocaleString('en-US'))
+      assert.equal(await count.evaluate(el => el.getClientRects().length === 1 &&
+        el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))), true)
+      assert.ok((await stage.locator('.rail-platforms').innerText()).includes(rate))
+    } else assert.equal(await sort.count(), 0)
+    assert.ok(await stage.evaluate(node => node.scrollWidth === node.clientWidth))
+    assert.deepEqual([errors, requests], [[], []])
+  })
+}
+
 test('conflicting main languages do not affect negative net lines', async t => {
   const { sources, session } = profile('sparse')
   sources[0].commits![0].stats = { additions: 2, deletions: 8 }

@@ -126,3 +126,20 @@ test('a Gitee block cancels delayed and queued starts, not GitHub', async () => 
   assert.equal(log.length, 1)
   assert.equal(await request('github', '/other'), 'ok')
 })
+
+test('the dependent Gitee activity cursor takes the next free slot without changing the platform cap', async () => {
+  const order: string[] = []
+  let active = 0
+  let peak = 0
+  const request = scheduledApi(fake(async (_, path) => {
+    order.push(path)
+    peak = Math.max(peak, ++active)
+    await setImmediate()
+    active--
+  }), () => {}, { giteeIntervalMs: 0 })
+  const cursor = '/users/fern/events?limit=100&prev_id=21'
+  const paths = ['/1', '/2', '/3', '/4', '/5', cursor, '/6']
+  await Promise.all(paths.map(path => request('gitee', path)))
+  assert.equal(peak, 3)
+  assert.deepEqual(order, ['/1', '/2', '/3', cursor, '/4', '/5', '/6'])
+})

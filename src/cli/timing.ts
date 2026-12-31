@@ -13,6 +13,7 @@ export function measure(prompt: Prompt, request = api) {
       : path.includes('/commits?') ? '历史' : path.includes('/commits/') ? '增删'
       : path.includes('/branches?') ? '分支' : path.includes('/operate_logs') ? '合并与审查日志'
       : path.includes('/comments') ? '行评' : path.includes('/reviews') ? '审查'
+      : path.includes('/events?') ? '本人动态' : path === '/emails' ? '作者筛选'
       : path.includes('/pulls') ? 'PR' : path.includes('/issues') ? '任务' : '身份与发现'
     const key = platform + ' ' + category
     counts.set(key, (counts.get(key) ?? 0) + 1)

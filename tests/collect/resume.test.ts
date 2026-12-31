@@ -150,3 +150,16 @@ test('merge commits remain visible without requesting or counting line details',
   assert.deepEqual(result.commits[1].stats, stats)
   assert.equal(result.failures.size, 0)
 })
+
+test('fast Gitee uses verified pairs, never scales a sample or schedules thousands of detail calls', async t => {
+  const { repo, account, session, commits } = fixture(t, 7517)
+  await collectDetails(repo, account, session, commits.slice(0, 1), gitee(() => stats))
+  const cached = await collectDetails(repo, account, { ...session, fast: true }, commits, gitee(() => assert.fail('unexpected remote detail')))
+  assert.equal(cached.hits, 1)
+  assert.equal(cached.failures.size, 0)
+  assert.equal(cached.commits.filter(c => c.stats).length, 1)
+  const fresh = await collectDetails(repo, account, { ...session, fast: true, refresh: true }, commits,
+    gitee(() => assert.fail('unexpected remote detail')))
+  assert.equal(fresh.hits, 0)
+  assert.ok(fresh.commits.every(c => !c.stats))
+})

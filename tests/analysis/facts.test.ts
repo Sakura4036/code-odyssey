@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { analyze } from '../../src/analysis/facts.js'
+import { analyze, formatCoverage } from '../../src/analysis/facts.js'
 import type { Session } from '../../src/cli/session.js'
 import type { Commit } from '../../src/collect/commits.js'
 import type { Source } from '../../src/collect/run.js'
@@ -209,6 +209,39 @@ test('D5 keeps the selected counts and their original URL together across source
 
 const action = { platform: 'github' as const, repoId: '10', number: 7, userId: '1', at: '2026-01-03T01:00:00Z' }
 const mergeCommit = { ...A, sha: 'd'.repeat(40), parentCount: 2, authoredAt: action.at }
+
+test('快速采集按各自范围核实非合并提交的行数覆盖率，零值计入分子', () => {
+  const fast = { ...session, fast: true }
+  const primary = { ...github, commits: [A, A, mergeCommit, { ...B, stats: undefined }] }
+  const mirror = { ...gitee, commits: [{ ...A, authorId: '2', stats: undefined }] }
+  const combined = analyze([mirror, primary], fast, group)
+  const d = combined.display
+  assert.deepEqual(d.lineCoverage, { known: 1, eligible: 2 })
+  assert.deepEqual(d.repositories[0].lineCoverage, d.lineCoverage)
+  assert.deepEqual(d.platforms.map(p => p.lineCoverage), [{ known: 1, eligible: 2 }, { known: 0, eligible: 1 }])
+  assert.deepEqual([d.net, d.changes, d.platforms[1].net, combined.complete.lines], [7, 13, undefined, false])
+  const inconsistent = { ...mirror, commits: [{ ...mergeCommit, authorId: '2', parentCount: 1 }] }
+  const merge = analyze([inconsistent, { ...primary, commits: [mergeCommit] }], fast).display
+  assert.deepEqual(merge.lineCoverage, { known: 0, eligible: 0 })
+  assert.equal(merge.changes, undefined)
+  const zero = { ...B, authorId: '2', stats: { additions: 0, deletions: 0 } }
+  const complete = analyze([primary, { ...mirror, commits: [zero] }], fast)
+  assert.deepEqual(complete.display.lineCoverage, { known: 2, eligible: 2 })
+  assert.equal(complete.display.platforms[1].changes, 0)
+  assert.equal(complete.complete.lines, true)
+  assert.equal(analyze([primary], fast).display.lineCoverage, undefined)
+  assert.equal(analyze([primary, mirror], session).display.lineCoverage, undefined)
+})
+
+test('行数覆盖率只在确实全缺或全有时显示 0% 和 100%', () => {
+  assert.equal(formatCoverage({ known: 0, eligible: 0 }), '无非合并提交')
+  const rate = (known: number) => formatCoverage({ known, eligible: 7517 })
+  assert.equal(rate(0), '0%（0/7,517）')
+  assert.equal(rate(1), '<0.1%（1/7,517）')
+  assert.equal(rate(7450), '99.1%（7,450/7,517）')
+  assert.equal(rate(7516), '>99.9%（7,516/7,517）')
+  assert.equal(rate(7517), '100%（7,517/7,517）')
+})
 
 test('R3 §3.3 counts merging, authoring and creating independently, never adds reviews or merge lines', () => {
   const pull = { ...action, authorId: '1', createdAt: '2026-01-04T01:00:00Z', state: 'merged' as const }

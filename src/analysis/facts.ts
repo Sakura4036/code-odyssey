@@ -16,6 +16,7 @@ export interface Totals {
   deletions?: number
   changes?: number
   net?: number
+  lineCoverage?: { known: number, eligible: number }
   pulls?: number
   merged?: number
   closed?: number
@@ -24,6 +25,13 @@ export interface Totals {
   reviews?: number
   comments?: number
   languages: string[]
+}
+
+export function formatCoverage({ known, eligible }: NonNullable<Totals['lineCoverage']>) {
+  if (!eligible) return '无非合并提交'
+  const rate = Math.round(1000 * known / eligible) / 10
+  const percent = rate === 0 && known ? '<0.1%' : rate === 100 && known < eligible ? '>99.9%' : rate + '%'
+  return `${percent}（${known.toLocaleString('zh-CN')}/${eligible.toLocaleString('zh-CN')}）`
 }
 
 export interface DisplayFacts extends Totals {
@@ -134,7 +142,7 @@ function confirmed(count: number, complete: boolean) {
   return count || complete ? count : undefined
 }
 
-function aggregate(sources: Source[], membership: Map<string, string>, local: ReturnType<typeof localClock>) {
+function aggregate(sources: Source[], membership: Map<string, string>, local: ReturnType<typeof localClock>, showCoverage: boolean) {
   const bySha = new Map<string, FactCommit>()
   for (const source of sources) {
     const repoKey = key(source)
@@ -154,7 +162,7 @@ function aggregate(sources: Source[], membership: Map<string, string>, local: Re
         })
       } else {
         existing.urlsByRepo[repoKey] ??= commit.url
-        if (!existing.stats && stats) {
+        if (existing.parentCount <= 1 && !existing.stats && stats) {
           existing.stats = stats
           existing.statsRepoKey = repoKey
         }
@@ -218,6 +226,7 @@ function aggregate(sources: Source[], membership: Map<string, string>, local: Re
     reviews: confirmed(reviews.length, complete.reviews),
     comments: confirmed(comments.length, complete.comments),
   }
+  if (showCoverage) totals.lineCoverage = { known: lines.length, eligible: commits.length - mergeCommits }
   if (lines.length) {
     const additions = lines.reduce((sum, pair) => sum + pair.additions, 0)
     const deletions = lines.reduce((sum, pair) => sum + pair.deletions, 0)
@@ -267,13 +276,15 @@ export function analyze(sources: Source[], session: Session, groups: string[][] 
   const membership = new Map<string, string>()
   for (const members of grouped) for (const source of members) membership.set(key(source), key(members[0]))
   const local = localClock(session)
+  const showCoverage = !!session.fast && normalized.some(s => s.repo.platform === 'gitee')
+  const summarize = (members: Source[]) => aggregate(members, membership, local, showCoverage)
   const { year, timezone } = session
   const cutoff = local(session.cutoff).date
   const asOf = cutoff.slice(0, 4) > String(year) ? `${year}-12-31` : cutoff
-  const { totals, dates, ...events } = aggregate(normalized, membership, local)
+  const { totals, dates, ...events } = summarize(normalized)
   events.commits.sort((a, b) => Date.parse(a.authoredAt) - Date.parse(b.authoredAt) || a.sha.localeCompare(b.sha, 'en'))
   const repositories = grouped.flatMap(members => {
-    const { totals } = aggregate(members, membership, local)
+    const { totals } = summarize(members)
     if (!totals.contributions && !totals.reviewedPulls) return []
     return [{
       ...totals,
@@ -285,7 +296,7 @@ export function analyze(sources: Source[], session: Session, groups: string[][] 
   repositories.sort((a, b) => (b.contributions ?? -1) - (a.contributions ?? -1))
   const platforms = [...new Set(normalized.map(s => s.repo.platform))].map(platform => {
     const members = normalized.filter(s => s.repo.platform === platform)
-    return { platform, ...aggregate(members, membership, local).totals }
+    return { platform, ...summarize(members).totals }
   })
   const platformOverlap = platforms.length === 2 && events.complete.commits
     ? platforms.reduce((sum, row) => sum + row.commits!, 0) - events.commits.length

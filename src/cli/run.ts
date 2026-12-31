@@ -1,4 +1,4 @@
-import { analyze } from '../analysis/facts.js'
+import { analyze, formatCoverage } from '../analysis/facts.js'
 import { collectScheduled } from '../collect/run.js'
 import { scheduledApi } from '../collect/requests.js'
 import { join } from 'node:path'
@@ -82,6 +82,7 @@ async function emit(session: Session, facts: ReturnType<typeof analyze>, prompt:
     `执行合并 ${count(totals.merges, complete.merges)}`,
     `参与审查的 PR ${count(totals.reviewedPulls, complete.reviews && complete.comments)}`,
   ].join(' · '))
+  if (totals.lineCoverage) prompt.write(`非合并提交增删覆盖率 ${formatCoverage(totals.lineCoverage)}。`)
   if (totals.additions !== undefined) {
     prompt.write(`${complete.lines ? '' : '已知部分'}新增 ${totals.additions} 行，删除 ${totals.deletions} 行，净增 ${totals.net} 行。`)
   }

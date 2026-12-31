@@ -15,6 +15,43 @@ async function show(page: Page) {
   return dialog
 }
 
+test('精简年报按去重后的非合并提交显示全局、平台和仓库的行数覆盖率', async t => {
+  const { session, sources: [github, gitee] } = profile('full')
+  const [a, b, m] = github.commits!
+  github.commits = [{ ...a, stats: { additions: 2, deletions: 8 } }, { ...m, parentCount: 2 }]
+  gitee.commits = [a, b].map(c => ({ ...c, authorId: '702', stats: undefined }))
+  const fast = { ...session, fast: true }
+  const report = createReport(analyze([github, gitee], fast), fast)
+  const { page, errors, requests } = await offline(t, report, { viewport: { width: 360, height: 640 }, isMobile: true })
+  const dialog = await show(page)
+  const code = dialog.locator('section', { hasText: '代码变更' })
+  assert.match(await code.innerText(), /行数覆盖率 50%（1\/2）/)
+  assert.match(await code.innerText(), /仅统计已核实/)
+  assert.equal(await code.locator('dt', { hasText: '净增行数' }).evaluate(node => node.nextElementSibling!.textContent), '-6')
+  assert.match(await dialog.innerText(), /Gitee 动态.*独立审查.*常规模式/)
+  for (const name of ['平台', '贡献仓库']) {
+    const table = dialog.getByRole('table', { name })
+    assert.match(await table.innerText(), /100%（1\/1）/)
+    assert.match(await table.innerText(), /0%（0\/2）/)
+  }
+  assert.equal(await dialog.locator('.summary-content').evaluate(node => node.scrollWidth <= node.clientWidth), true)
+  assert.deepEqual([errors, requests], [[], []])
+})
+
+test('精简年报缺少其余仓库提交列表时仍解释已采集提交的零覆盖率', async t => {
+  const { session, sources: [github, gitee] } = profile('full')
+  github.commits = undefined
+  gitee.commits = [{ ...gitee.commits![0], stats: undefined }]
+  const fast = { ...session, fast: true }
+  const { page } = await offline(t, createReport(analyze([github, gitee], fast), fast))
+  const dialog = await show(page)
+  const code = dialog.locator('section', { hasText: '代码变更' })
+  assert.equal(await code.count(), 1)
+  assert.match(await code.innerText(), /行数覆盖率 0%（0\/1）.*暂无已核实/)
+  assert.doesNotMatch(await code.innerText(), /新增行数|净增行数|删除行数/)
+  assert.equal(await dialog.getByRole('button', { name: '变更行数' }).count(), 0)
+})
+
 test('§3.3 deduplicated annual metrics, platform overlap and replay are consistent', async t => {
   const { session, sources } = profile('full')
   const [github, gitee] = sources

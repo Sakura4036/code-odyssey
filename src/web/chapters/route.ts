@@ -2,6 +2,7 @@ import type { Report } from '../../report/model.js'
 import { nextBatch } from '../../report/batch.js'
 import { button, el, safeCommitURL } from '../dom.js'
 import type { Chapter } from '../navigation.js'
+import { lineNote, lineRate } from './coverage.js'
 
 type Data = Report['facts']
 const format = (n: number) => n.toLocaleString('en-US')
@@ -35,7 +36,8 @@ function showScrollPosition(list: HTMLElement, signal: AbortSignal) {
 }
 
 function repos(data: Data) {
-  const labels = { contributions: '贡献度', commits: '提交', activeDays: '活跃天数', changes: '变更量', reviewedPulls: '参与审查的 PR 数' }
+  const labels = { contributions: '贡献度', commits: '提交', activeDays: '活跃天数',
+    changes: data.lineCoverage ? '已核实变更量' : '变更量', reviewedPulls: '参与审查的 PR 数' }
   type Field = keyof typeof labels
   const fields: Field[] = ['contributions', 'commits', 'activeDays', 'changes']
   const units = { contributions: '次', commits: '次', activeDays: '天', changes: '行', reviewedPulls: '个' }
@@ -49,10 +51,11 @@ function repos(data: Data) {
   const split = el('div', 'rail-platforms')
   let selected: Data['repositories'][number] | undefined
 
-  function select(row: Data['repositories'][number], pick: HTMLButtonElement) {
+  function select(row: Data['repositories'][number], pick: HTMLButtonElement, field: Field) {
     selected = row
     for (const option of list.children) option.setAttribute('aria-pressed', String(option === pick))
     const facts = [row.platforms.map(platform).join(' / ')]
+    if (field === 'changes' && row.lineCoverage?.eligible) facts.push(lineRate(row))
     if (row.activeDays) facts.push('活跃 ' + format(row.activeDays) + ' 天')
     if (row.commits) facts.push('提交 ' + format(row.commits) + ' 次')
     if (row.issues) facts.push('创建 ' + format(row.issues) + ' 个任务')
@@ -70,20 +73,31 @@ function repos(data: Data) {
     const rows = [...data.repositories].sort((a, b) => (b[field] ?? -1) - (a[field] ?? -1))
     selected ??= rows[0]
     const max = rows[0][field] || 1
+    const verified = field === 'changes' && data.lineCoverage
+    list.style.setProperty('--rail-value-width', verified ? format(max).length + 'ch' : '')
     const choices = rows.map(row => {
-      const pick = button('', () => select(row, pick))
+      const pick = button('', () => select(row, pick, field))
       pick.title = row.name
       const name = row.name.split(' / ')[0].split('/').at(-1)!
       const bar = el('i')
       const value = row[field]
       bar.style.width = (value ?? 0) / max * 100 + '%'
       pick.append(el('span', '', name), bar, el('b', '', value === undefined ? '—' : format(value)))
-      pick.setAttribute('aria-label', row.name + '，' + labels[field] + (value === undefined ? '未知' : value + units[field]))
+      const rate = field === 'changes' && lineRate(row)
+      pick.setAttribute('aria-label', row.name + '，' + labels[field] + (value === undefined ? '未知' : value + units[field]) +
+        (rate ? '，' + rate : ''))
       return pick
     })
     list.replaceChildren(...choices)
     list.scrollTop = 0
-    select(selected, choices[rows.indexOf(selected)])
+    select(selected, choices[rows.indexOf(selected)], field)
+    if (verified) {
+      split.replaceChildren(...data.platforms.map(p => {
+        const count = p.changes === undefined ? '—' : format(p.changes) + ' 行'
+        return el('div', '', [platform(p.platform), count, lineRate(p)].filter(Boolean).join(' · '))
+      }))
+      return
+    }
     split.textContent = labels[field] + '（' + units[field] + '）　' + data.platforms.map(p =>
       platform(p.platform) + '　' + (p[field] === undefined ? '—' : format(p[field]))).join('　 /　 ')
   }
@@ -99,15 +113,19 @@ function repos(data: Data) {
 
 function lines(data: Data) {
   const result: HTMLElement[] = []
+  const note = lineNote(data)
+  const coverage = note && el('div', 'rail-platforms rail-coverage', note)
   if (data.net !== undefined && data.additions !== undefined && data.deletions !== undefined) {
     result.push(headline(data.net < 0 ? '净减' : '净增', Math.abs(data.net), '行'),
       el('div', 'rail-diff', el('span', 'added', '+' + format(data.additions)), el('span', 'removed', '−' + format(data.deletions))))
+    if (coverage) result.push(coverage)
   }
   if (data.languages.length) {
     const labels = data.languages.map(name => el('span', '', name))
     if (result.length) result.push(el('div', 'chart', '仓库主语言 · ' + labels.length + ' 种', el('div', 'rail-labels', ...labels)))
     else result.push(headline('仓库主语言', labels.length, '种'), el('div', 'chart rail-labels', ...labels))
   }
+  if (coverage && data.net === undefined) result.push(coverage)
   return result
 }
 

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { constants, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -10,6 +10,8 @@ import type { Account } from '../providers/identity.js'
 import type { Stats } from '../providers/stats.js'
 
 const key = /^(github|gitee)-[1-9]\d*-[1-9]\d*-(?:[a-f0-9]{40}|[a-f0-9]{64})\.json$/
+const snapshotKey = /^snapshot-gitee-[1-9]\d*-[1-9]\d*-[1-9]\d{3}-[a-f0-9]{64}\.json$/
+const snapshotLimit = 32 * 1024 * 1024
 
 function name(repo: Repository, account: Account, sha: string) {
   const value = `${repo.platform}-${account.id}-${repo.id}-${sha.toLowerCase()}.json`
@@ -17,6 +19,19 @@ function name(repo: Repository, account: Account, sha: string) {
     throw new CliError('cache', '无法确定详情缓存的账号、仓库或提交。')
   }
   return value
+}
+
+function snapshotName(repo: Repository, account: Account, year: number, timezone: string) {
+  const zone = createHash('sha256').update(timezone).digest('hex')
+  const value = `snapshot-${repo.platform}-${account.id}-${repo.id}-${year}-${zone}.json`
+  if (account.platform !== repo.platform || !Number.isInteger(year) || !timezone || !snapshotKey.test(value)) {
+    throw new CliError('cache', '无法确定 Gitee 快照的账号、仓库、年份或时区。')
+  }
+  return value
+}
+
+function checksum(filename: string, body: string) {
+  return createHash('sha256').update(filename).update(body).digest('hex')
 }
 
 function directory(create: boolean) {
@@ -58,16 +73,26 @@ function pair(value: unknown): Stats | undefined {
 }
 
 export async function readDetail(repo: Repository, account: Account, sha: string): Promise<Stats | undefined> {
-  const filename = name(repo, account, sha)
+  return pair(await readJson(name(repo, account, sha), 256))
+}
+
+export async function readSnapshot(repo: Repository, account: Account, year: number, timezone: string): Promise<unknown> {
+  return readJson(snapshotName(repo, account, year, timezone), snapshotLimit)
+}
+
+async function readJson(filename: string, limit: number): Promise<unknown> {
   try {
     const dir = directory(false)
     if (!dir) return
     const path = join(dir, filename)
     const info = inspect(path)
-    if (!info || info.size > 256) return
+    if (!info || info.size > limit) return
     const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
     try {
-      return pair(JSON.parse(await file.readFile('utf8')))
+      const value = JSON.parse(await file.readFile('utf8'))
+      if (!snapshotKey.test(filename)) return value
+      if (typeof value?.body !== 'string' || value.checksum !== checksum(filename, value.body)) return
+      return JSON.parse(value.body)
     } finally {
       await file.close()
     }
@@ -115,7 +140,18 @@ export async function writeDetail(repo: Repository, account: Account, sha: strin
   const filename = name(repo, account, sha)
   const data = pair(stats)
   if (!data) throw new CliError('cache', '增删数无效，未写入缓存。')
+  return writeJson(filename, data, 256)
+}
+
+export async function writeSnapshot(repo: Repository, account: Account, year: number, timezone: string, data: unknown): Promise<void> {
+  return writeJson(snapshotName(repo, account, year, timezone), data, snapshotLimit)
+}
+
+async function writeJson(filename: string, data: unknown, limit: number) {
   try {
+    let body = JSON.stringify(data)
+    if (snapshotKey.test(filename)) body = JSON.stringify({ checksum: checksum(filename, body), body })
+    if (Buffer.byteLength(body) > limit) return
     const dir = directory(true)!
     const path = join(dir, filename)
     const original = inspect(path)
@@ -126,7 +162,7 @@ export async function writeDetail(repo: Repository, account: Account, sha: strin
     try {
       const handle = await open(join(staging, owner), 'wx', 0o600)
       try {
-        await handle.writeFile(JSON.stringify(data))
+        await handle.writeFile(body)
       } finally {
         await handle.close()
       }
@@ -162,7 +198,7 @@ export async function clearCache(): Promise<number> {
     const dir = directory(false)
     if (!dir) return 0
     for (const filename of readdirSync(dir)) {
-      if (!key.test(filename)) continue
+      if (!key.test(filename) && !snapshotKey.test(filename)) continue
       const path = join(dir, filename)
       if (directory(false) !== dir || !inspect(path)) continue
       unlinkSync(path)

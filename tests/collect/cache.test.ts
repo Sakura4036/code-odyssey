@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { clearCache, readDetail, writeDetail } from '../../src/cache/details.js'
+import { clearCache, readDetail, readSnapshot, writeDetail, writeSnapshot } from '../../src/cache/details.js'
 import { loadSelection, saveSelection } from '../../src/state/selection.js'
 
 const repo = { platform: 'github', id: '12', fullName: 'team/demo', defaultBranch: 'main' } as const
 const account = { platform: 'github', id: '7', login: 'ember' } as const
 const sha = 'a'.repeat(40)
 const stats = { additions: 0, deletions: 3 }
+const gitee = { ...repo, platform: 'gitee' as const }
+const owner = { ...account, platform: 'gitee' as const }
 
 function isolated(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'odyssey cache '))
@@ -48,6 +50,67 @@ test('only a complete pair is kept, scoped by stable IDs, platform and SHA', asy
     assert.equal(statSync(cache).mode & 0o777, 0o700)
     assert.equal(statSync(file).mode & 0o777, 0o600)
   }
+})
+
+test('private Gitee snapshots bind account, repository, year and timezone independently of details', async t => {
+  const { cache } = isolated(t)
+  const data = { title: '修正日历', ids: [1, 2] }
+  await writeSnapshot(gitee, owner, 2026, 'Asia/Shanghai', data)
+  const [file] = readdirSync(cache)
+  if (process.platform !== 'win32') assert.equal(statSync(join(cache, file)).mode & 0o777, 0o600)
+  assert.deepEqual(await readSnapshot(gitee, owner, 2026, 'Asia/Shanghai'), data)
+  assert.equal(await readSnapshot(gitee, { ...owner, id: '8' }, 2026, 'Asia/Shanghai'), undefined)
+  assert.equal(await readSnapshot({ ...gitee, id: '13' }, owner, 2026, 'Asia/Shanghai'), undefined)
+  assert.equal(await readSnapshot(gitee, owner, 2025, 'Asia/Shanghai'), undefined)
+  assert.equal(await readSnapshot(gitee, owner, 2026, 'UTC'), undefined)
+  await assert.rejects(writeSnapshot(repo, account, 2026, 'UTC', data), { code: 'cache' })
+  await assert.rejects(readSnapshot(gitee, account, 2026, 'UTC'), { code: 'cache' })
+  await assert.rejects(writeSnapshot({ ...gitee, id: '../x' }, owner, 2026, 'UTC', data), { code: 'cache' })
+  await writeDetail(gitee, owner, sha, stats)
+  assert.deepEqual(await readDetail(gitee, owner, sha), stats)
+  assert.equal(await clearCache(), 2)
+  assert.equal(await readSnapshot(gitee, owner, 2026, 'Asia/Shanghai'), undefined)
+})
+
+test('a damaged, misplaced or oversized Gitee snapshot is a cache miss', async t => {
+  const { cache } = isolated(t)
+  const read = () => readSnapshot(gitee, owner, 2026, 'UTC')
+  await writeSnapshot(gitee, owner, 2026, 'UTC', { title: 'blue' })
+  const file = join(cache, readdirSync(cache)[0])
+  const initial = readFileSync(file, 'utf8')
+  writeFileSync(file, initial.replace('blue', 'teal'))
+  assert.equal(await read(), undefined)
+  await writeSnapshot(gitee, owner, 2025, 'UTC', { title: 'blue' })
+  const other = readdirSync(cache).map(name => join(cache, name)).find(path => path !== file)!
+  writeFileSync(file, readFileSync(other))
+  assert.equal(await read(), undefined)
+  writeFileSync(file, '{')
+  assert.equal(await read(), undefined)
+  writeFileSync(file, initial)
+  const padding = Buffer.alloc(1024 * 1024, 32)
+  for (let i = 0; i < 32; i++) appendFileSync(file, padding)
+  assert.equal(await read(), undefined)
+  await writeSnapshot(gitee, owner, 2026, 'UTC', { title: 'recovered' })
+  assert.deepEqual(await read(), { title: 'recovered' })
+})
+
+test('concurrent Gitee snapshot writers publish one intact result and refuse hard links', async t => {
+  const { cache, home } = isolated(t)
+  const write = (n: number) => writeSnapshot(gitee, owner, 2026, 'UTC', { n, title: String(n).repeat(1024) })
+  await Promise.all([0, 1, 2, 3].map(write))
+  const result = await readSnapshot(gitee, owner, 2026, 'UTC') as { n: number, title: string }
+  assert.ok([0, 1, 2, 3].includes(result.n))
+  assert.equal(result.title, String(result.n).repeat(1024))
+  assert.equal(readdirSync(cache).length, 1)
+  const file = join(cache, readdirSync(cache)[0])
+  const before = readFileSync(file)
+  const outside = join(home, 'outside')
+  linkSync(file, outside)
+  await assert.rejects(readSnapshot(gitee, owner, 2026, 'UTC'), { code: 'cache' })
+  await assert.rejects(write(4), { code: 'cache' })
+  await assert.rejects(clearCache(), { code: 'cache' })
+  assert.deepEqual(readFileSync(outside), before)
+  assert.deepEqual(readFileSync(file), before)
 })
 
 test('corruption is a miss and invalid updates cannot erase complete pairs', async t => {

@@ -6,6 +6,7 @@ import type { Repository } from '../providers/discovery.js'
 import { api, ApiError } from '../providers/process.js'
 import { collectCollaboration, type Collaboration, type CollaborationProgress } from './collaboration.js'
 import { collectCommits, type Commit } from './commits.js'
+import { prepareFast } from './fast.js'
 import { collectDetails, eligibleForStats } from './queue.js'
 import { scheduledApi } from './requests.js'
 
@@ -36,7 +37,10 @@ interface Result {
   source: Source
   problems: string[]
   progress: CollaborationProgress
+  finishDetails?: boolean
 }
+
+const missingDetails = (commit: Commit) => eligibleForStats(commit) && !commit.stats
 
 export async function collect(
   session: Session, repos: Repository[], prompt: Prompt, request: typeof api = api,
@@ -60,11 +64,15 @@ export async function collectScheduled(
       throw new CliError('scope', '请重新确认仓库身份与账号。')
     }
   }
+  const fast = await prepareFast(session, repos, dispatch, signal, prompt.write)
+  let deferred = session.gitRoots?.length && fast.size ? new Set<Source>() : undefined
+  let localHits = 0
 
-  async function attempt({ source, problems, progress }: Result) {
+  async function attempt({ source, problems, progress, finishDetails }: Result) {
     const { repo } = source
     const { platform } = repo
     const account = session.accounts.find(a => a.platform === platform)!
+    const plan = platform === 'gitee' ? fast.get(repo.id) : undefined
     problems.length = 0
     const causes = new Set<ApiError['code']>()
     const paused = stopped.get(platform)
@@ -75,33 +83,43 @@ export async function collectScheduled(
 
     async function commits() {
       if (!source.commits) {
-        const list = await collectCommits(repo, account, session, dispatch, signal, prompt.write)
+        const list = await collectCommits(repo, account, session, dispatch, signal, prompt.write, plan?.history)
+        if (list.termination === 'cached') prompt.write(`gitee:${repo.fullName} 已核对分支，复用可达提交历史。`)
         source.commits = list.commits
       }
-      const missing = source.commits.filter(c => eligibleForStats(c) && !c.stats)
+      const missing = source.commits.filter(missingDetails)
       if (!missing.length) return
       const bySha = new Map(missing.map(c => [c.sha, c]))
-      const result = await collectDetails(repo, account, session, missing, dispatch, signal, prompt.write, (sha, stats) => {
+      const policy = finishDetails ? { ...session, fast: false } : session
+      const result = await collectDetails(repo, account, policy, missing, dispatch, signal, prompt.write, (sha, stats) => {
         bySha.get(sha)!.stats = stats
       })
+      localHits += result.local
       const counts = new Map<ApiError['code'], number>()
       for (const code of result.failures.values()) counts.set(code, (counts.get(code) ?? 0) + 1)
       for (const code of counts.keys()) causes.add(code)
       return [...counts].map(([code, n]) => `缺少 ${n} 条提交的增删数，${new ApiError(code).message}`)
     }
 
+    let cached: Omit<Collaboration, 'failures'> | undefined
+    function keep(data: Omit<Collaboration, 'failures'>) {
+      if (data.issues) source.issues ??= data.issues
+      if (data.merges) source.merges ??= data.merges
+      if (data.pulls) source.pulls ??= data.pulls
+      if (data.reviews) source.reviews ??= data.reviews
+      if (data.comments) source.comments ??= data.comments
+    }
+
     async function collaboration() {
       const needed = collaborationKeys.filter(key => !source[key])
       if (!needed.length) return []
-      function keep(data: Omit<Collaboration, 'failures'>) {
-        if (data.issues) source.issues ??= data.issues
-        if (data.merges) source.merges ??= data.merges
-        if (data.pulls) source.pulls ??= data.pulls
-        if (data.reviews) source.reviews ??= data.reviews
-        if (data.comments) source.comments ??= data.comments
-      }
-      const data = await collectCollaboration(repo, account, session, dispatch, signal, keep, needed, progress)
-      keep(data)
+      cached = await plan?.unchanged()
+      if (cached) return []
+      const data = await collectCollaboration(repo, account, session, dispatch, signal, keep, needed, progress, plan)
+      if (plan?.closedList?.reused) {
+        cached = data
+        keep({ issues: data.issues, pulls: data.pulls })
+      } else keep(data)
       if (source.comments) progress.comments.clear()
       if (source.reviews) progress.reviews.clear()
       if (source.merges) progress.merges.clear()
@@ -115,6 +133,7 @@ export async function collectScheduled(
     }
 
     const parts = await Promise.allSettled([commits(), collaboration()])
+    if (cached && source.commits) keep(cached)
     for (const [index, part] of parts.entries()) {
       if (part.status === 'fulfilled') {
         problems.push(...(part.value ?? []))
@@ -125,14 +144,47 @@ export async function collectScheduled(
       causes.add(error.code)
       if (error.stopsPlatform) stopped.set(platform, error)
       if (index === 0 && source.commits) {
-        const missing = source.commits.filter(c => eligibleForStats(c) && !c.stats).length
+        const missing = source.commits.filter(missingDetails).length
         problems.push(`缺少 ${missing} 条提交的增删数，${error.message}`)
       } else {
         const missing = index === 0 ? labels.commits : collaborationKeys.filter(key => !source[key]).map(key => labels[key]).join('、')
         problems.push(`${missing}未知，${error.message}`)
       }
     }
+    if (plan && !problems.length && !signal.aborted) {
+      if (deferred && source.commits?.some(missingDetails)) deferred.add(source)
+      else await plan.save(source)
+    }
     return causes.size > 0 && [...causes].every(code => code === 'timeout' || code === 'transient')
+  }
+
+  async function processResult(result: Result) {
+    signal.throwIfAborted()
+    const transient = await attempt(result)
+    const { platform, fullName } = result.source.repo
+    if (session.auto && transient && !stopped.has(platform)) {
+      prompt.write(`${platform}:${fullName} 自动重试未完成项一次。`)
+      await attempt(result)
+    }
+  }
+
+  async function finishLocalGaps() {
+    const gaps = deferred
+    deferred = undefined
+    if (!gaps?.size || stopped.has('gitee')) return
+    const pending = results.filter(result => gaps.has(result.source))
+    const count = pending.reduce((n, { source }) => n + source.commits!.filter(missingDetails).length, 0)
+    const finish = localHits > 0 && count <= 128 &&
+      !results.some(r => r.source.repo.platform === 'gitee' && r.problems.length)
+    if (finish) prompt.write(`本地 Git 已核实 ${localHits} 条，剩余 ${count} 条增删由 Gitee 逐条补查。`)
+    for (const result of pending) {
+      signal.throwIfAborted()
+      if (stopped.has('gitee')) return
+      if (finish) {
+        result.finishDetails = true
+        await processResult(result)
+      } else await fast.get(result.source.repo.id)!.save(result.source)
+    }
   }
 
   prompt.write(`开始采集 ${repos.length} 个仓库。`)
@@ -140,24 +192,25 @@ export async function collectScheduled(
   let done = 0
   const workers = [...new Set(repos.map(repo => repo.platform))].flatMap(platform => {
     const group = results.filter(result => result.source.repo.platform === platform)
+    if (platform === 'gitee' && fast.size) {
+      const lastPush = (r: Result) => Date.parse(r.source.repo.pushedAt ?? '') || 0
+      group.sort((a, b) => lastPush(b) - lastPush(a))
+    }
     const pending = group.values()
     async function worker() {
       for (const result of pending) {
-        signal.throwIfAborted()
-        const transient = await attempt(result)
-        if (session.auto && transient && !stopped.has(platform)) {
-          prompt.write(`${platform}:${result.source.repo.fullName} 自动重试未完成项一次。`)
-          await attempt(result)
-        }
+        await processResult(result)
         done++
         const elapsed = Math.round((performance.now() - started) / 1000)
         prompt.write(`采集进度 ${done}/${repos.length} · ${platform}:${result.source.repo.fullName} · ${coverage(result.source)} · 已用 ${elapsed} 秒`)
       }
     }
-    return Array.from({ length: Math.min(group.length, 4) }, worker)
+    const workers = platform === 'gitee' && fast.size ? 8 : 4
+    return Array.from({ length: Math.min(group.length, workers) }, worker)
   })
   try {
     await Promise.all(workers)
+    await finishLocalGaps()
   } catch (error) {
     controller.abort()
     await Promise.allSettled(workers)
