@@ -79,3 +79,46 @@ test('card quality configuration must resolve to known decoration tokens', t => 
   writeFileSync(join(dir, 'decor.yaml'), stringify(decor))
   assert.throws(build, /decor.yaml.hidden.decoration/)
 })
+
+test('thresholds follow the measured ratio, flag and calendar domains in gates and tiers', t => {
+  const { put, build, read } = fixture(t)
+  const ranges = {
+    nightRatio: 1, focusRatio: 1, zeroDeletions: 1, activeMonths: 12, distinctHours: 24,
+    activeDays: 366, streak: 366, morningDays: 366, nightDays: 366, weekendDays: 106,
+  }
+  const gates = Object.entries(ranges).map(([metric, max]) => ({ metric, min: 0, max }))
+  put('awards', { ...award, gates: [...gates, { metric: 'commits', min: 1000000 }] })
+  put('personas', {
+    ...persona, gates: [{ metric: 'nightRatio', min: 0.3 }],
+    tiers: { epic: [{ metric: 'nightRatio', min: 0.65 }], legendary: [{ metric: 'nightRatio', min: 1 }] },
+  })
+  build()
+  const original = read()
+  for (const [metric, value] of [
+    ['nightRatio', 30], ['focusRatio', 1.01], ['zeroDeletions', 0.5], ['commits', 1.5],
+    ...Object.entries(ranges).map(([metric, max]) => [metric, max + 1]),
+  ]) {
+    for (const key of ['min', 'max']) {
+      put('personas', { ...persona, gates: [{ metric, [key]: value }] })
+      const expected = join('personas', 'sample.yaml') + '[0].gates[0].' + key
+      assert.throws(build, (e: Error) => e.message.includes(expected), metric + '.' + key)
+      assert.deepEqual(read(), original)
+    }
+  }
+  put('personas', { ...persona, tiers: { ...persona.tiers, epic: [{ metric: 'focusRatio', max: 80 }] } })
+  assert.throws(build, /sample\.yaml\[0\]\.tiers\.epic\[0\]\.max/)
+  put('personas', persona)
+  put('awards', { ...award, gates: [{ metric: 'zeroDeletions', min: -1 }] })
+  assert.throws(build, /sample\.yaml\[0\]\.gates\[0\]\.min/)
+})
+
+test('story similarity accepts fractional thresholds while calendar and event counts stay integers', t => {
+  const { put, build } = fixture(t)
+  const similarity = { ...story, id: 'similar-titles', variants: ['甲', '乙', '丙'], min: 0.55, max: 1 }
+  put('stories', similarity)
+  build()
+  for (const row of [{ ...similarity, max: 55 }, { ...story, max: 1.5 }, { ...story, id: 'active-months', max: 13 }]) {
+    put('stories', row)
+    assert.throws(build, /sample\.yaml\[0\]\.max/)
+  }
+})

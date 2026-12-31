@@ -23,10 +23,22 @@ function choice(value: unknown, path: string, allowed: readonly string[]) {
   if (typeof value !== 'string' || !allowed.includes(value)) invalid(path, '未定义的值 ' + value)
 }
 
-function bounds(row: Record<string, unknown>, path: string) {
+const ratios = new Set(['nightRatio', 'focusRatio', 'similar-titles'])
+const ceilings = new Map<string, number>([
+  ['zeroDeletions', 1], ['activeMonths', 12], ['distinctHours', 24],
+  ['activeDays', 366], ['streak', 366], ['morningDays', 366], ['nightDays', 366], ['weekendDays', 106],
+  ['active-months', 12], ['long-streak', 366], ['quick-pair', 1440], ['two-platforms', 2],
+])
+
+function bounds(row: Record<string, unknown>, path: string, metric: string) {
+  const ratio = ratios.has(metric)
+  const ceiling = ratio ? 1 : ceilings.get(metric)
   for (const key of ['min', 'max']) {
     const n = row[key]
-    if (n !== undefined && (typeof n !== 'number' || !Number.isFinite(n) || n < 0)) invalid(path + '.' + key, '需要非负数')
+    if (n === undefined) continue
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) invalid(path + '.' + key, metric + ' 需要非负数')
+    if (!ratio && !Number.isSafeInteger(n)) invalid(path + '.' + key, metric + ' 需要整数')
+    if (ceiling !== undefined && n > ceiling) invalid(path + '.' + key, metric + ' 不能超过 ' + ceiling)
   }
   if (Number(row.min) > Number(row.max)) invalid(path + '.max', '小于 min')
 }
@@ -41,7 +53,7 @@ function conditions(value: unknown, path: string) {
     choice(metric, key + '.metric', metricKeys)
     if (gates.has(metric)) invalid(key + '.metric', '重复条件')
     if (row.min === undefined && row.max === undefined) invalid(key, '缺少 min 或 max')
-    bounds(row, key)
+    bounds(row, key, metric)
     gates.set(metric, gate)
   }
   return gates
@@ -80,7 +92,7 @@ function story(value: unknown, path: string, ids: Map<string, string>) {
   const allowed: readonly string[] = storyKeys[id as keyof typeof storyKeys]
   text(row.group, path + '.group')
   if (typeof row.weight !== 'number' || !Number.isFinite(row.weight) || row.weight <= 0) invalid(path + '.weight', '需要正数')
-  bounds(row, path)
+  bounds(row, path, id)
   if (row.tone !== undefined) text(row.tone, path + '.tone')
   if (row.affinity !== undefined && ids.get(text(row.affinity, path + '.affinity')) !== 'personas') {
     invalid(path + '.affinity', '未知人格')
