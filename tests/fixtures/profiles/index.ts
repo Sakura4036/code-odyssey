@@ -28,6 +28,7 @@ function time(day: number, hour: number, minute: number) {
 
 export function profile(name: Profile): { session: Session, sources: Source[] } {
   const config = profiles[name]
+  const example = name === 'night' || name === 'ranger' || name === 'guard'
   const dual = ['full', 'ranger', 'heavy'].includes(name)
   const session: Session = {
     mode: 'generate', year: 2026, timezone: 'Asia/Shanghai', cutoff: '2026-12-31T15:59:59.999Z',
@@ -76,6 +77,14 @@ export function profile(name: Profile): { session: Session, sources: Source[] } 
     Object.assign(rows[3], { title: 'feat: 增加夜航信标', stats: { additions: 1000, deletions: 24 } })
     Object.assign(rows[4], { title: 'fix: 找回航线', stats: { additions: 212, deletions: 192 } })
   }
+  if (example) {
+    for (const source of sources) {
+      const merge = source.commits!.at(-1)!
+      merge.parentCount = 2
+      merge.title = 'Merge branch feature/tide-table'
+      delete merge.stats
+    }
+  }
   for (let i = 0; i < config.pulls; i++) {
     const source = sources[i % sources.length]
     const { platform, id: repoId } = source.repo
@@ -89,6 +98,8 @@ export function profile(name: Profile): { session: Session, sources: Source[] } 
     const { platform, id: repoId } = source.repo
     const event = { platform, repoId, userId: platform === 'github' ? '701' : '702', number: 200 + i }
     const day = (i * 23) % 364
+    if (example && i % 4 === 0) source.merges!.push({ ...event, at: time(day, 17, 12) })
+    if (example && i % 3 === 0) source.issues!.push({ ...event, number: 800 + i, at: time((day + 9) % 365, 11, 5) })
     source.reviews?.push({ ...event, kind: 'review', id: String(500 + i), at: time(day, 16, 23) })
     const lines = name === 'collab' ? 1 : 1 + (i % 3)
     for (let j = 0; j < lines; j++) {
