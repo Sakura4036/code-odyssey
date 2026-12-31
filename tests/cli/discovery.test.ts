@@ -26,10 +26,13 @@ function fixture(t: TestContext, routes: Record<string, unknown>) {
   })
   const source = `#!${process.execPath}
     const routes = ${JSON.stringify(routes)}
-    const key = process.argv[3] === 'graphql' ? 'graphql' : process.argv.at(-1)
+    let key = process.argv[3] === 'graphql' ? 'graphql' : process.argv.at(-1)
     if (key === 'graphql') {
       const query = process.argv.at(-1)
-      if (!query.includes('2024-12-31T16:00:00') || !query.includes('2025-12-31T15:59:59')) process.exit(1)
+      if (query.includes('nodes(ids:')) {
+        if (query.includes('SKIP') || !query.includes('VIEWER') || !query.includes('history(first:5')) process.exit(1)
+        key = 'history'
+      } else if (!query.includes('pullRequests(first:100') || !query.includes('2024-12-31T16:00:00') || !query.includes('2025-12-31T15:59:59')) process.exit(1)
     }
     if (!(key in routes)) process.exit(1)
     console.log(JSON.stringify(routes[key]))
@@ -67,11 +70,11 @@ test('only qualifying Gitee events by this actor inside the frozen year promote 
     '/users/owl/events': [
       event(1), { ...event(2), created_at: '2024-12-31T15:59:59Z' },
       { ...event(3), actor: { id: 7 } }, { ...event(4), type: 'PullRequestCommentEvent' },
-      { ...event(5), created_at: '2025-07-02T00:00:00Z' }, event(6), event(7),
+      { ...event(5), created_at: '2025-07-02T00:00:00Z' }, event(6), event(7), event(8),
     ],
     '/repos/owl/r6': { ...repo(6), parent: { id: 2 }, language: 'Go' },
   })
-  const result = await discover(gitee, { ...session, exclude: ['gitee:Owl/r7'], cutoff: '2025-07-01T12:00:00Z' }, signal)
+  const result = await discover(gitee, { ...session, exclude: ['gitee:Owl/r7'], cutoff: '2025-07-01T12:00:00Z' }, signal, new Set(['8']))
   assert.equal(result.complete, true)
   assert.ok(result.warnings.length)
   assert.deepEqual(result.candidates.filter(c => c.evidence === 'year').map(c => c.id), ['1', '6'])
@@ -140,4 +143,54 @@ test('rejects unsafe branch names from both discovery and manual verification', 
   assert.equal(result.complete, false)
   assert.deepEqual(result.candidates, [])
   await assert.rejects(verifyRepository(github, 'owl/r1', signal), { code: 'invalid' })
+})
+
+test('GitHub supplements private PRs and batched author history without querying exclusions', posix, async t => {
+  const date = '2024-12-31T16:00:00Z'
+  const node = (databaseId: number, author: number, parents: number, authoredDate = date) => ({
+    databaseId, defaultBranchRef: { target: { history: { nodes: [{
+      authoredDate, author: { user: { databaseId: author } }, parents: { totalCount: parents },
+    }] } } },
+  })
+  fixture(t, {
+    graphql: { data: { viewer: {
+      id: 'VIEWER', databaseId: 42,
+      contributionsCollection: {
+        commitContributionsByRepository: [], pullRequestContributionsByRepository: [], pullRequestReviewContributionsByRepository: [],
+      },
+      pullRequests: { nodes: [{ createdAt: date, repository: {
+        databaseId: 9, nameWithOwner: 'owl/r9', defaultBranchRef: { name: 'main' },
+      } }] },
+    } } },
+    '/user/repos?per_page=100&page=1': [1, 2, 3, 4, 5, 6].map(id => ({
+      ...repo(id), node_id: id > 4 ? 'SKIP' + id : 'NODE' + id,
+    })),
+    history: { data: { nodes: [
+      node(1, 42, 0), node(2, 42, 2), node(3, 8, 1), node(4, 42, 1, '2025-12-31T16:00:00Z'),
+    ] } },
+  })
+  const result = await discover(github, { ...session, exclude: ['github:owl/R5'] }, signal, new Set(['6']))
+  assert.equal(result.complete, true)
+  assert.deepEqual(result.candidates.filter(c => c.evidence === 'year').map(c => c.id).sort(), ['1', '9'])
+})
+
+test('a changed viewer stops discovery before attributing contribution evidence', posix, async t => {
+  fixture(t, { graphql: { data: { viewer: { id: 'OTHER', databaseId: 7 } } } })
+  await assert.rejects(discover(github, session, signal), { code: 'auth' })
+})
+
+test('missing history access preserves list candidates with unknown annual evidence', posix, async t => {
+  fixture(t, {
+    graphql: { data: { viewer: {
+      id: 'VIEWER', databaseId: 42, pullRequests: { nodes: [] },
+      contributionsCollection: {
+        commitContributionsByRepository: [], pullRequestContributionsByRepository: [], pullRequestReviewContributionsByRepository: [],
+      },
+    } } },
+    '/user/repos?per_page=100&page=1': [{ ...repo(2), node_id: 'NODE2' }],
+  })
+  const result = await discover(github, session, signal)
+  assert.equal(result.complete, false)
+  assert.equal(result.candidates[0].evidence, 'unknown')
+  assert.match(result.warnings.join(' '), /默认分支提交发现不完整/)
 })

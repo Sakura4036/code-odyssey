@@ -70,7 +70,8 @@ export async function selectRepositories(session: Session, prompt: Prompt): Prom
     history.set(platform, previous)
     const saved = new Map(previous.map(item => [item.id ?? item.fullName.toLowerCase(), item.state]))
     const visible = new Set<string>()
-    const result = await discover(account, session, prompt.signal)
+    const excluded = new Set([...saved].filter(([, state]) => state === 'excluded').map(([id]) => id))
+    const result = await discover(account, session, prompt.signal, excluded)
     for (const warning of result.warnings) prompt.write(warning)
     if (!result.complete) complete = false
     for (const { evidence, ...repo } of result.candidates) {

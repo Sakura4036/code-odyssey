@@ -18,6 +18,7 @@ export interface Candidate extends Repository {
 }
 
 type RestRepository = {
+  node_id?: string
   id?: number | string
   full_name?: string
   default_branch?: string
@@ -82,43 +83,67 @@ type Contribution = {
   }
 }
 
-async function githubContributions(from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>) {
-  const fields = groups.map(key => `${key}(maxRepositories:100) {
-    repository { databaseId nameWithOwner defaultBranchRef{name} primaryLanguage{name} isFork parent{databaseId} }
-  }`)
-  const query = `query { viewer { contributionsCollection(from:"${new Date(from).toISOString()}",to:"${new Date(to).toISOString()}") {
-    ${fields.join('\n')}
-  } } }`
+interface Hints {
+  viewerId?: string
+  nodes: Map<string, string>
+}
+
+async function githubContributions(account: Account, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, hints: Hints) {
+  const repoFields = 'repository { databaseId nameWithOwner defaultBranchRef{name} primaryLanguage{name} isFork parent{databaseId} }'
+  const fields = groups.map(key => `${key}(maxRepositories:100) { ${repoFields} }`)
+  const query = `query { viewer {
+    id databaseId
+    pullRequests(first:100,orderBy:{field:CREATED_AT,direction:DESC}) { nodes { createdAt ${repoFields} } }
+    contributionsCollection(from:"${new Date(from).toISOString()}",to:"${new Date(to).toISOString()}") {
+      ${fields.join('\n')}
+    }
+  } }`
   const response = await api<{
-    data: { viewer: { contributionsCollection: Record<string, Contribution[]> } }
+    data: { viewer: {
+      id?: string
+      databaseId?: number
+      pullRequests?: { nodes: (Contribution & { createdAt: string })[] }
+      contributionsCollection: Record<string, Contribution[]>
+    } }
     errors?: unknown[]
   }>('github', 'graphql', { query, signal })
-  const collection = response?.data?.viewer?.contributionsCollection
+  const viewer = response?.data?.viewer
+  if (viewer?.databaseId != null && stableId(viewer.databaseId) !== account.id) throw new ApiError('auth')
+  const verified = stableId(viewer?.databaseId) === account.id
+  if (verified && typeof viewer.id === 'string') hints.viewerId = viewer.id
+  const collection = viewer?.contributionsCollection
   let complete = !response?.errors?.length
+  function add(entry: Contribution, evidence: Candidate['evidence']) {
+    const raw = entry?.repository
+    try {
+      const repo = repository('github', {
+        id: raw?.databaseId, full_name: raw?.nameWithOwner, default_branch: raw?.defaultBranchRef?.name,
+        language: raw?.primaryLanguage?.name, fork: raw?.isFork, parent: { id: raw?.parent?.databaseId },
+      })
+      if (candidates.get(repo.id)?.evidence !== 'year') candidates.set(repo.id, { ...repo, evidence })
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error
+      complete = false
+    }
+  }
   for (const key of groups) {
     const entries = collection?.[key]
     if (!Array.isArray(entries)) {
       complete = false
       continue
     }
-    for (const entry of entries) {
-      const raw = entry?.repository
-      try {
-        const repo = repository('github', {
-          id: raw?.databaseId, full_name: raw?.nameWithOwner, default_branch: raw?.defaultBranchRef?.name,
-          language: raw?.primaryLanguage?.name, fork: raw?.isFork, parent: { id: raw?.parent?.databaseId },
-        })
-        candidates.set(repo.id, { ...repo, evidence: 'year' })
-      } catch (error) {
-        if (!(error instanceof ApiError)) throw error
-        complete = false
-      }
+    for (const entry of entries) add(entry, 'year')
+  }
+  if (verified && Array.isArray(viewer.pullRequests?.nodes)) {
+    for (const entry of viewer.pullRequests.nodes) {
+      const time = Date.parse(entry?.createdAt)
+      add(entry, time >= from && time <= to ? 'year' : 'recent')
     }
   }
   return complete
 }
 
-async function accessible(platform: Platform, signal: AbortSignal, candidates: Map<string, Candidate>, empty: Set<string>) {
+async function accessible(platform: Platform, signal: AbortSignal, candidates: Map<string, Candidate>, empty: Set<string>, hints: Hints) {
   const seen = new Set<string>()
   for (let page = 1; ; page++) {
     const path = '/user/repos?per_page=100&page=' + page
@@ -133,11 +158,64 @@ async function accessible(platform: Platform, signal: AbortSignal, candidates: M
         continue
       }
       const repo = repository(platform, row)
+      if (platform === 'github' && typeof row.node_id === 'string' && row.node_id) hints.nodes.set(id, row.node_id)
       const previous = candidates.get(repo.id)
       candidates.set(repo.id, { ...previous, ...repo, evidence: previous?.evidence ?? 'unknown' })
     }
     if (rows.length < 100) break
   }
+}
+
+type HistoryNode = {
+  databaseId: number
+  defaultBranchRef?: { target?: { history?: { nodes: {
+    authoredDate: string
+    author?: { user?: { databaseId: number } }
+    parents?: { totalCount: number }
+  }[] } } }
+}
+
+async function githubHistory(account: Account, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, hints: Hints, excluded: Set<string>) {
+  const pending = [...hints.nodes].filter(([id]) => {
+    const repo = candidates.get(id)!
+    const name = repo.fullName.toLowerCase()
+    return repo.evidence !== 'year' && !excluded.has(id) && !excluded.has(name) && !excluded.has('github:' + name)
+  })
+  if (!pending.length) return true
+  if (!hints.viewerId) return false
+  let complete = true
+  for (let i = 0; i < pending.length; i += 20) {
+    const batch = new Map(pending.slice(i, i + 20))
+    const query = `query { nodes(ids:${JSON.stringify([...batch.values()])}) { ... on Repository {
+      databaseId defaultBranchRef { target { ... on Commit {
+        history(first:5,author:{id:${JSON.stringify(hints.viewerId)}}) {
+          nodes { authoredDate author { user { databaseId } } parents { totalCount } }
+        }
+      } } }
+    } } }`
+    const response = await api<{ data: { nodes: HistoryNode[] }, errors?: unknown[] }>('github', 'graphql', { query, signal })
+    if (response?.errors?.length) complete = false
+    const nodes = response?.data?.nodes
+    if (!Array.isArray(nodes)) return false
+    for (const node of nodes) {
+      const id = stableId(node?.databaseId)
+      if (!id || !batch.delete(id)) continue
+      const commits = node.defaultBranchRef?.target?.history?.nodes
+      if (!Array.isArray(commits)) continue
+      const repo = candidates.get(id)!
+      for (const commit of commits) {
+        if (stableId(commit?.author?.user?.databaseId) !== account.id) continue
+        const count = commit.parents?.totalCount
+        if (count !== 0 && count !== 1) continue
+        const time = Date.parse(commit.authoredDate)
+        if (!Number.isFinite(time)) continue
+        repo.evidence = time >= from && time <= to ? 'year' : 'recent'
+        if (repo.evidence === 'year') break
+      }
+    }
+    if (batch.size) complete = false
+  }
+  return complete
 }
 
 type Activity = {
@@ -163,7 +241,9 @@ async function giteeActivity(account: Account, excluded: Set<string>, from: numb
     if (!Number.isFinite(time)) continue
     const id = stableId(event.repo?.id)
     const fullName = event.repo?.full_name
-    if (!id || empty.has(id) || !validName(fullName) || excluded.has('gitee:' + fullName.toLowerCase())) continue
+    if (!id || empty.has(id) || !validName(fullName)) continue
+    const name = fullName.toLowerCase()
+    if (excluded.has(id) || excluded.has(name) || excluded.has('gitee:' + name)) continue
     const qualifies = ['PushEvent', 'PullRequestReviewEvent', 'PullRequestReviewCommentEvent'].includes(event.type)
       || (event.type === 'PullRequestEvent' && event.payload?.action === 'opened')
     const existing = candidates.get(id)
@@ -181,7 +261,7 @@ async function giteeActivity(account: Account, excluded: Set<string>, from: numb
   return complete
 }
 
-export async function discover(account: Account, session: Session, signal: AbortSignal) {
+export async function discover(account: Account, session: Session, signal: AbortSignal, savedExclusions = new Set<string>()) {
   const { platform } = account
   const candidates = new Map<string, Candidate>()
   const warnings: string[] = []
@@ -197,16 +277,21 @@ export async function discover(account: Account, session: Session, signal: Abort
     complete = false
     warnings.push(platform + ' ' + source + '发现不完整，仍可手动补入仓库。')
   }
+  const hints: Hints = { nodes: new Map() }
+  const excluded = new Set([...savedExclusions, ...session.exclude.map(name => name.toLowerCase())])
   if (platform === 'github') {
     warnings.push('GitHub 年度提交、PR、审查每类最多返回 100 个仓库，可能遗漏旧仓库或仅有行评论的仓库。')
-    await attempt('年度贡献', () => githubContributions(from, to, signal, candidates))
+    await attempt('年度贡献', () => githubContributions(account, from, to, signal, candidates, hints))
   }
   const empty = new Set<string>()
-  await attempt('可访问仓库', () => accessible(platform, signal, candidates, empty))
+  await attempt('可访问仓库', () => accessible(platform, signal, candidates, empty, hints))
+  if (platform === 'github') {
+    warnings.push('GitHub 仅补查最近 100 个本人 PR 和各可查询默认分支最近 5 条本人提交，可能漏掉往年贡献。')
+    await attempt('默认分支提交', () => githubHistory(account, from, to, signal, candidates, hints, excluded))
+  }
   if (empty.size) warnings.push(`已跳过 ${empty.size} 个无默认分支的仓库。`)
   if (platform === 'gitee') {
     warnings.push('Gitee 仅抽查最近一页活动，无法覆盖全年或完整审查记录，可能遗漏旧仓库。')
-    const excluded = new Set(session.exclude.map(name => name.toLowerCase()))
     await attempt('近期活动', () => giteeActivity(account, excluded, from, to, signal, candidates, empty))
   }
   return { candidates: [...candidates.values()], warnings, complete }

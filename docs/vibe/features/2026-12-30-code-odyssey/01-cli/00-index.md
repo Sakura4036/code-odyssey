@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | [T11 启动 CLI 并查看帮助](01-task-entry.md) | 无 | done | c16c78b + S1 入口改动。含空格干净副本 npm install、帮助和版本 0.1.0 正常，npm test -- tests/cli/entry.test.ts 6/6。git check-ignore 验证默认文件和序号，测试与示例可跟踪。 |
 | [T12 选中当前账号、平台与年份](02-task-accounts.md) | T11 | done | efb4700 + S1 账号改动。session 与 process 定向测试首轮 8/8，单平台与双平台实机身份及字段见 L3。进程默认 120 秒和 32 MiB，超限、截断与取消均不透传输出。 |
-| [T13 发现、补选与复用仓库](03-task-scope.md) | T12 | done | 首轮 25/25 后早审发现改名排除与同轮排除请求问题，现已验证稳定 ID 及验证前排除，见 A02。 |
+| [T13 发现、补选与复用仓库](03-task-scope.md) | T12 | done | 早审的改名与排除修复已回归，补查作者记录后新增 21 个年度候选，详见 A02、L3。 |
 
 ## 组合验收
 
@@ -37,5 +37,7 @@
 - [x] **A01、A02 · L3**　在每个已有授权与样本的平台核对一次身份、目标年候选和 T12 审查字段，到选仓确认处停止。记录观察或按总览列出环境缺口。未取得的能力只能走未知分支。
 
   通过。实际 gh 2.102.0 与 gitee 0.3.3 经 /user 核对稳定 ID 和登录名，双平台显式年份无重问。GitHub contributionsCollection 有 2026 年候选，本人审查贡献为零。经往年本人发起的 PR 核对 reviews 的 id、user.id、state、submitted_at 及 comments 的 id、user.id、path、created_at。Gitee 的 /user/repos 配合事件只作候选，近期事件实测翻页重复。operate_logs 为不分页的操作列表，实测 check_pass 有 id、user.id、created_at，忽略指派和合并。diff_comment 返回空，正例待继续查。两端从头 SHA 按页查询后按关联 ID 和作者时间过滤，未用提交者时间截断。 npm start -- --year 2026 --platform github,gitee --no-open 输入 all gitee、done、q，确认页有 68 个已选和 79 个未选，另跳过两个无默认分支仓库，6 次发现及身份请求后退出 130，无详情请求。
+
+  复验通过。抽查时贡献聚合只返回 9 仓。加入本人最近 100 个 PR 与各仓默认分支最近 5 条关联作者记录后，固定同一截止时刻并排除原 9 仓，经真实选仓确认页又发现 21 个有年度证据的候选，统计仍独立遍历。发现、选仓、事实和镜像合跑 29/29。
 
 全部通过后在总览记录本阶段验收，再进入 [S2 完整采集与统计](../02-collection/00-index.md)。

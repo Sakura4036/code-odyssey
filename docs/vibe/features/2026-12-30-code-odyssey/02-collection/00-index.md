@@ -16,8 +16,8 @@
 | [T22 统计发起与参与的 PR](02-task-collaboration.md) | T13 | done | 首轮 6/6 后补无行定位、无操作类型、普通评论和行号加提交 ID 反例，collaboration.test.ts 8/8，类别独立保留。真实双端样本各 1、2 个本人 PR。 |
 | [T23 获取增删并支持中断恢复](03-task-stats.md) | T21 | done | 7ee7157 + S2 改动。cache、resume、stats 定向 19/19，含并发进程、进程中断恢复、部分失败、取消续跑、单项超限与独立清理。进度首轮缺 ETA，补后通过。真实首仓 46、4 条，冷 2、4 次，暖 0、0 次详情请求。 |
 | [T24 处理限流与逐仓失败](04-task-recovery.md) | T22、T23 | done | aa71d9a + 采集编排。failures、requests、recovery、resume 合跑 21/21，分页丢弃、纯协作、950/1000、跳过重试、平台暂停通过。中途失效首测丢 40 对已知值，改为逐笔保留后复验通过。两端首仓暖启动均仅取头、列表、PR。 |
-| [T25 核对年度数字和镜像分组](05-task-facts.md) | T24 | doing | 按最终来源核算全局事实与确认分组 |
-| [T26 通过 CLI 导出可核对的统计](06-task-export.md) | T25 | todo | 尚未执行 |
+| [T25 核对年度数字和镜像分组](05-task-facts.md) | T24 | done | 4e6e378 + 统计改动。facts 8/8，mirrors 4/4，含 §3.3、时区、闰日、优先级、未知与零、阈值和拒绝间接并组。 |
+| [T26 通过 CLI 导出可核对的统计](06-task-export.md) | T25 | doing | 连接导出并核对落盘内容 |
 
 ## 组合验收
 
