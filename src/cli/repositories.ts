@@ -1,0 +1,173 @@
+import { type Candidate, discover, type Repository, verifyRepository } from '../providers/discovery.js'
+import { ApiError } from '../providers/process.js'
+import { loadSelection, saveSelection, type Selection } from '../state/selection.js'
+import { CliError, type Platform, resolveScope } from './args.js'
+import type { Prompt } from './prompt.js'
+import type { Session } from './session.js'
+
+interface Row {
+  repo: Repository
+  evidence: Candidate['evidence']
+  fresh: boolean
+  state: 'selected' | 'available' | 'excluded' | 'blocked'
+}
+
+function key(repo: Repository) {
+  return `${repo.platform}:${repo.fullName}`.toLowerCase()
+}
+
+function nextSelection(previous: Selection, rows: Row[]): Selection {
+  const visible = new Set(rows.map(row => row.repo.fullName.toLowerCase()))
+  const hidden = (name: string) => !visible.has(name.toLowerCase())
+  const result = {
+    selected: previous.selected.filter(hidden),
+    excluded: previous.excluded.filter(hidden),
+    seen: previous.seen.filter(hidden),
+  }
+  for (const { repo, state } of rows) {
+    result.seen.push(repo.fullName)
+    if (state === 'selected' || state === 'excluded') result[state].push(repo.fullName)
+  }
+  return result
+}
+
+async function checkForks(chosen: Repository[], session: Session, prompt: Prompt) {
+  for (const [index, repo] of chosen.entries()) {
+    if (!repo.fork || repo.parentId) continue
+    const account = session.accounts.find(account => account.platform === repo.platform)!
+    const verified = await verifyRepository(account, repo.fullName, prompt.signal)
+    if (verified.id !== repo.id) {
+      throw new CliError('scope', `${key(repo)} 仓库身份已变更，请重新选择。`)
+    }
+    chosen[index] = verified
+  }
+}
+
+export async function selectRepositories(session: Session, prompt: Prompt): Promise<Repository[]> {
+  const restricted = session.repos.length > 0 || session.orgs.length > 0
+  const temporary = restricted || session.exclude.length > 0
+  const blocked = new Set(session.exclude.map(name => name.toLowerCase()))
+  const orgs = new Set(session.orgs.map(name => name.toLowerCase()))
+  const rows = new Map<string, Row>()
+  const history = new Map<Platform, Selection>()
+  let complete = true
+
+  async function add(name: string) {
+    const [platform, fullName] = name.split(':')
+    const account = session.accounts.find(a => a.platform === platform)
+    if (!account) throw new CliError('scope', '请指定已选平台。')
+    const existing = rows.get(name.toLowerCase())
+    const repo = existing?.repo ?? await verifyRepository(account, fullName, prompt.signal)
+    const row = rows.get(key(repo)) ?? { repo, evidence: 'unknown', fresh: false, state: 'available' }
+    row.state = blocked.has(key(repo)) || blocked.has(name.toLowerCase()) ? 'blocked' : 'selected'
+    rows.set(key(repo), row)
+  }
+
+  for (const account of session.accounts) {
+    const { platform } = account
+    if (restricted && !session.orgs.some(org => org.startsWith(platform + ':'))) continue
+    const previous = await loadSelection(account, session.year)
+    history.set(platform, previous)
+    const selected = new Set(previous.selected.map(name => name.toLowerCase()))
+    const excluded = new Set(previous.excluded.map(name => name.toLowerCase()))
+    const seen = new Set(previous.seen.map(name => name.toLowerCase()))
+    const result = await discover(account, session, prompt.signal)
+    for (const warning of result.warnings) prompt.write(warning)
+    if (!result.complete) complete = false
+    for (const { evidence, ...repo } of result.candidates) {
+      const id = key(repo)
+      const name = repo.fullName.toLowerCase()
+      const inScope = restricted ? orgs.has(id.split('/')[0]) : selected.has(name) || evidence === 'year'
+      const state = blocked.has(id) ? 'blocked' : excluded.has(name) ? 'excluded' : inScope ? 'selected' : 'available'
+      rows.set(id, { repo, evidence, state, fresh: seen.size > 0 && !seen.has(name) })
+    }
+    if (restricted) continue
+    for (const name of previous.selected) {
+      const id = `${platform}:${name}`
+      if (rows.has(id.toLowerCase())) continue
+      try {
+        await add(id)
+      } catch (error) {
+        if (!(error instanceof ApiError) || !['not-found', 'forbidden'].includes(error.code)) throw error
+        prompt.write(`${id} 暂不可见，保留上次选择，本轮跳过。`)
+      }
+    }
+  }
+  for (const name of session.repos) await add(name)
+
+  function list(search = '') {
+    const labels = { year: `${session.year} 年有贡献证据`, recent: '近期候选', unknown: '年度证据未知' }
+    const marks = { selected: '[x]', available: '[ ]', excluded: '[-] 已排除', blocked: '[-] --exclude' }
+    let found = false
+    const term = search.toLowerCase()
+    for (const [id, row] of rows) {
+      if (!id.includes(term)) continue
+      found = true
+      const { platform, fullName } = row.repo
+      prompt.write(`${marks[row.state]} ${platform}:${fullName} · ${labels[row.evidence]}${row.fresh ? ' · 新增' : ''}`)
+    }
+    if (!found) prompt.write('没有匹配的候选，可用 add 手动补入仓库。')
+  }
+
+  const persist = !temporary && complete
+  prompt.write(temporary ? '临时范围，不更新历史选择。' : complete
+    ? '确认后保存本年选择和主动排除。' : '发现不完整，本轮不更新历史选择。')
+  prompt.write('缺少年度证据的仓库仍可能有贡献，可用 add 补入旧仓库。')
+  list()
+  prompt.write('list 列表 · search 关键词 · all [平台] · org 组织 · add 或 remove owner/repo · done 确认范围 · q 取消')
+  if (session.platforms.length > 1) prompt.write('双平台的组织和仓库需加 github: 或 gitee: 前缀。')
+
+  while (true) {
+    const answer = await prompt.ask('选仓 [done]：')
+    const [command, ...args] = (answer || 'done').split(/\s+/)
+    const value = args.join(' ')
+    if (command === 'q') throw new CliError('cancelled', '已取消。')
+    if (command === 'done' && !value) {
+      const chosen = [...rows.values()].filter(row => row.state === 'selected').map(row => row.repo)
+      if (!chosen.length) {
+        prompt.write('未选中仓库，请重新选择或输入 q 取消。')
+        continue
+      }
+      prompt.write(`已选 ${chosen.length} 个仓库，已发现但未选 ${rows.size - chosen.length} 个。`)
+      for (const repo of chosen) prompt.write(`${repo.platform}:${repo.fullName} · ${repo.defaultBranch}`)
+      const confirm = await prompt.ask('输入 y 确认，回车返回选择，q 取消：')
+      if (confirm === 'q') throw new CliError('cancelled', '已取消。')
+      if (!/^(y|yes)$/i.test(confirm)) continue
+      await checkForks(chosen, session, prompt)
+      if (persist) {
+        for (const account of session.accounts) {
+          const visible = [...rows.values()].filter(row => row.repo.platform === account.platform)
+          if (visible.length) await saveSelection(account, session.year, nextSelection(history.get(account.platform)!, visible))
+        }
+      }
+      return chosen
+    }
+    if (command === 'list' || command === 'search') {
+      list(value)
+      continue
+    }
+    try {
+      if (command === 'all' || command === 'org') {
+        const prefix = command === 'org'
+          ? resolveScope({ ...session, orgs: [value] }, session.platforms).orgs[0].toLowerCase() + '/'
+          : value ? value + ':' : ''
+        for (const [id, row] of rows) {
+          if (id.startsWith(prefix) && row.state === 'available') row.state = 'selected'
+        }
+        list(prefix)
+      } else if (command === 'add' || command === 'remove') {
+        const name = resolveScope({ ...session, repos: [value] }, session.platforms).repos[0]
+        if (command === 'add') await add(name)
+        else {
+          const row = rows.get(name.toLowerCase())
+          if (!row) throw new CliError('scope', '未找到该仓库。')
+          if (row.state !== 'blocked') row.state = 'excluded'
+        }
+        list(name)
+      } else prompt.write('命令无效，请输入 list 查看仓库或 done 确认。')
+    } catch (error) {
+      if (!(error instanceof CliError) || !['scope', 'platform', 'not-found', 'forbidden'].includes(error.code)) throw error
+      prompt.write(error.message)
+    }
+  }
+}

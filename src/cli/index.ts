@@ -1,4 +1,7 @@
 import { CliError, parseArgs } from './args.js'
+import { createPrompt } from './prompt.js'
+import { selectRepositories } from './repositories.js'
+import { startSession } from './session.js'
 import { createRequire } from 'node:module'
 
 const help = `Code Odyssey · 代码奇旅
@@ -21,7 +24,8 @@ const help = `Code Odyssey · 代码奇旅
 报告可能包含私有仓库名称、标题和链接，请谨慎分享。`
 
 try {
-  const options = parseArgs(process.argv.slice(2))
+  const now = new Date()
+  const options = parseArgs(process.argv.slice(2), now)
   switch (options.mode) {
     case 'help':
       console.log(help)
@@ -31,11 +35,21 @@ try {
       break
     case 'clear-cache':
       throw new CliError('unavailable', '清理功能尚未接入，缓存未改动。')
-    case 'generate':
-      throw new CliError('unavailable', '账号向导尚未接入，请用 --help 查看参数。')
+    case 'generate': {
+      const prompt = createPrompt()
+      try {
+        const session = await startSession(options, prompt, now)
+        prompt.write(`${session.year} 年（${session.timezone}）· ${session.platforms.join(', ')}`)
+        const repos = await selectRepositories(session, prompt)
+        prompt.write(`已确认 ${repos.length} 个仓库。当前仅完成选仓，尚未采集年度详情或生成报告。`)
+        break
+      } finally {
+        prompt.close()
+      }
+    }
   }
 } catch (error) {
   if (!(error instanceof CliError)) throw error
   console.error(error.message)
-  process.exitCode = error.code === 'unavailable' ? 1 : 2
+  process.exitCode = error.code === 'cancelled' ? 130 : error.code === 'unavailable' ? 1 : 2
 }

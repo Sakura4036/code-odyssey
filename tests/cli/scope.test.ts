@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+
+const posix = { skip: process.platform === 'win32' }
+
+function fixture(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'odyssey scope '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const name of ['gh', 'gitee']) {
+    writeFileSync(join(dir, name), `#!${process.execPath}
+const path = process.argv.slice(2).find(arg => arg.startsWith('/') || arg === 'graphql')
+const { HOME, USER_ID, ROUND } = process.env
+require('node:fs').appendFileSync(HOME + '/calls', '${name} ' + path + '\\n')
+const output = value => console.log(JSON.stringify(value))
+const names = ['team/active', 'team/recent', 'lab/archive', 'team/new', 'lab/review']
+const repo = full_name => ({ id: names.indexOf(full_name)+1, full_name, default_branch: 'main',
+  fork: ROUND.startsWith('fork') && full_name.startsWith('team/')
+})
+const contribution = nameWithOwner => ({ repository: {
+  databaseId: repo(nameWithOwner).id, nameWithOwner, defaultBranchRef: { name: 'main' }
+}})
+if (path === '/user') output({ id: Number(USER_ID), login: 'alice' })
+else if (path === 'graphql') {
+  if (ROUND === 'broken') process.exit(1)
+  output({data:{viewer:{contributionsCollection:{
+    commitContributionsByRepository: [contribution('team/active')],
+    pullRequestContributionsByRepository: [],
+    pullRequestReviewContributionsByRepository: [contribution('lab/review')]
+  }}}})
+} else if (path.startsWith('/user/repos')) {
+  const repos = ['team/active','team/recent']
+  if (ROUND === 'next') repos.push('team/new')
+  output(repos.map(repo))
+} else if (path.startsWith('/users/alice/events')) {
+  output([{actor: {id: 1}, type: 'PushEvent', created_at: '2025-03-16T12:00:00Z', repo: repo('team/recent')}])
+} else if (path.startsWith('/repos/')) {
+  const fullName = path.slice(7)
+  if (!names.includes(fullName) || ROUND === 'hidden' && fullName === 'lab/archive') {
+    console.error('HTTP 404')
+    process.exit(1)
+  }
+  const details = repo(fullName)
+  if (details.fork) details.parent = { id: 42 }
+  if (ROUND === 'fork-changed') details.id = 99
+  output(details)
+} else output([])
+`, { mode: 0o700 })
+  }
+  return {
+    calls: () => readFileSync(join(dir, 'calls'), 'utf8'),
+    run(commands: string[], args: string[] = [], round = 'first', id = 1, year = 2025, platform = 'github') {
+      const entry = commands.includes('q') ? 'src/cli/index.ts' : 'tests/cli/fixtures/scope.ts'
+      const result = spawnSync(process.execPath, ['--import', 'tsx', entry,
+        '--year', String(year), '--platform', platform, ...args], {
+        env: { ...process.env, HOME: dir, PATH: dir, USER_ID: String(id), ROUND: round },
+        encoding: 'utf8', timeout: 15000, input: commands.join('\n') + '\n',
+      })
+      assert.ifError(result.error)
+      const output = result.stdout + result.stderr
+      const selected = result.status === 0 ? JSON.parse(result.stdout.split('RESULT ').at(-1)!) : undefined
+      return { status: result.status, output, selected }
+    },
+  }
+}
+
+test('explicit only validates the requested repositories and retains platform boundaries', posix, t => {
+  const { run, calls } = fixture(t)
+  const result = run(['done', 'y'], ['--repo', 'github:team/active', '--repo', 'gitee:team/active'],
+    'first', 1, 2025, 'github,gitee')
+  assert.equal(result.status, 0, result.output)
+  assert.deepEqual(result.selected, ['gitee:team/active', 'github:team/active'])
+  assert.doesNotMatch(calls(), /graphql|\/user\/repos/)
+  assert.match(calls(), /gh \/repos\/team\/active/)
+  assert.match(calls(), /gitee \/repos\/team\/active/)
+})
+
+test('review evidence, batch selection, temporary overrides and account/year isolation', posix, t => {
+  const { run } = fixture(t)
+  const first = run(['search recent', 'remove team/active', 'add lab/archive', 'done', 'y'])
+  assert.equal(first.status, 0, first.output)
+  assert.match(first.output, /\[x\] github:lab\/review · 2025 年有贡献证据/)
+  assert.match(first.output, /\[ \] github:team\/recent/)
+  assert.match(first.output, /已选 2 个仓库，已发现但未选 2 个/)
+  const next = run(['all github', 'done', 'q'], [], 'next')
+  assert.equal(next.status, 130, next.output)
+  assert.match(next.output, /team\/new .*新增/)
+  assert.match(next.output, /已排除 github:team\/active/)
+  assert.match(next.output, /已选 4 个仓库，已发现但未选 1 个/)
+  const override = run(['done', 'y'], ['--repo', 'team/active'])
+  assert.equal(override.status, 0, override.output)
+  assert.match(override.output, /\[x\] github:team\/active/)
+  const blocked = run(['done', 'add team/active', 'done', 'add lab/review', 'done', 'y'],
+    ['--repo', 'team/active', '--exclude', 'TEAM/Active'])
+  assert.equal(blocked.status, 0, blocked.output)
+  assert.equal(blocked.output.match(/未选中仓库/g)?.length, 2)
+  assert.deepEqual(blocked.selected, ['github:lab/review'])
+  const union = run(['done', 'y'], ['--repo', 'lab/review', '--org', 'team'])
+  assert.equal(union.status, 0, union.output)
+  assert.deepEqual(union.selected, ['github:lab/review', 'github:team/recent'])
+  assert.doesNotMatch(union.output, /lab\/archive/)
+  const again = run(['done', 'y'], [], 'next')
+  assert.equal(again.status, 0, again.output)
+  assert.match(again.output, /已排除 github:team\/active/)
+  assert.match(again.output, /\[x\] github:lab\/archive/)
+  assert.match(again.output, /team\/new .*新增/)
+  assert.deepEqual(again.selected, ['github:lab/archive', 'github:lab/review'])
+  for (const other of [run(['q'], [], 'first', 2), run(['q'], [], 'first', 1, 2024)]) {
+    assert.match(other.output, /\[x\] github:team\/active/)
+    assert.doesNotMatch(other.output, /archive|已排除/)
+  }
+})
+
+test('hidden selections survive a confirmed run and can later be restored', posix, t => {
+  const { run } = fixture(t)
+  const first = run(['add lab/archive', 'done', 'y'])
+  assert.equal(first.status, 0, first.output)
+  const hidden = run(['done', 'y'], [], 'hidden')
+  assert.equal(hidden.status, 0, hidden.output)
+  assert.match(hidden.output, /暂不可见/)
+  const restored = run(['q'])
+  assert.match(restored.output, /\[x\] github:lab\/archive/)
+})
+
+test('discovery failure never persists a replacement selection', posix, t => {
+  const { run } = fixture(t)
+  const first = run(['remove team/active', 'done', 'y'])
+  assert.deepEqual(first.selected, ['github:lab/review'])
+  const partial = run(['add team/active', 'done', 'y'], [], 'broken')
+  assert.match(partial.output, /不更新历史选择/)
+  assert.deepEqual(partial.selected, ['github:lab/review', 'github:team/active'])
+  const next = run(['org team', 'done', 'y'])
+  assert.deepEqual(next.selected, ['github:lab/review', 'github:team/recent'])
+  const manual = run(['add team/active', 'done', 'y'])
+  assert.equal(manual.selected.length, 3)
+  assert.deepEqual(run(['done', 'y']).selected, manual.selected)
+})
+
+test('Gitee activity outside target year remains unselected, manual review repo is accepted', posix, t => {
+  const { run, calls } = fixture(t)
+  const older = run(['done', 'add lab/review', 'done', 'y'], [], 'first', 1, 2024, 'gitee')
+  assert.match(older.output, /\[ \] gitee:team\/recent · 近期候选/)
+  assert.deepEqual(older.selected, ['gitee:lab/review'])
+  const active = run(['done', 'q'], [], 'first', 1, 2025, 'gitee')
+  assert.equal(active.status, 130, active.output)
+  assert.match(active.output, /已选 1 个仓库，已发现但未选 1 个/)
+  assert.match(active.output, /\[x\] gitee:team\/recent · 2025 年有贡献证据/)
+  assert.doesNotMatch(calls(), /commits|pulls/)
+})
+
+test('only confirmed forks load parent metadata and reject changed identity', posix, t => {
+  const { run, calls } = fixture(t)
+  const cancelled = run(['done', 'q'], [], 'fork')
+  assert.equal(cancelled.status, 130)
+  assert.doesNotMatch(calls(), /\/repos\/team/)
+  const confirmed = run(['done', 'y'], [], 'fork')
+  assert.match(confirmed.output, /PARENT team\/active 42/)
+  assert.doesNotMatch(calls(), /\/repos\/team\/recent/)
+  const changed = run(['done', 'y'], [], 'fork-changed')
+  assert.notEqual(changed.status, 0)
+  assert.match(changed.output, /仓库身份已变更/)
+})
