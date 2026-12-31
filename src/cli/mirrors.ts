@@ -42,3 +42,18 @@ export async function confirmGroups(sources: Source[], prompt: Prompt): Promise<
     if (confirmation === 'q') throw new CliError('cancelled', '已取消。')
   }
 }
+
+export function explicitGroups(sources: Source[], pairs: string[]) {
+  if (!pairs.length) return []
+  const candidates = mirrorCandidates(sources)
+  const byName = new Map(sources.map(({ repo }) => [
+    (repo.platform + ':' + repo.fullName).toLowerCase(), repo.platform + ':' + repo.id,
+  ]))
+  return pairs.map(pair => {
+    const [a, b] = pair.toLowerCase().split('=').map(name => byName.get(name))
+    if (!a || !b || !candidates.some(c => c.left === a && c.right === b || c.left === b && c.right === a)) {
+      throw new CliError('scope', '指定镜像未入选或共同提交不足，无法确认合并。请检查 --mirror。')
+    }
+    return [a, b]
+  })
+}

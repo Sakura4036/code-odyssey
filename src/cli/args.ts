@@ -13,6 +13,12 @@ export interface GenerateOptions {
   exportJson: boolean
   noOpen: boolean
   refresh: boolean
+  auto?: boolean
+  alsoGitee?: boolean
+  allowPartial?: boolean
+  include?: string[]
+  mirrors?: string[]
+  png?: boolean
   repos: string[]
   orgs: string[]
   exclude: string[]
@@ -74,6 +80,7 @@ function names(values: string[], platforms: Platform[], flag: string) {
 
 export function resolveScope(options: GenerateOptions, platforms: Platform[]) {
   return {
+    ...(options.include?.length ? { include: names(options.include, platforms, 'include') } : {}),
     repos: names(options.repos, platforms, 'repo'),
     orgs: names(options.orgs, platforms, 'org'),
     exclude: names(options.exclude, platforms, 'exclude'),
@@ -87,6 +94,7 @@ function readFlags(args: string[]) {
     return parse({ args, options: {
       platform: single, year: single, timezone: single, output: single,
       repo: single, org: single, exclude: single,
+      auto: boolean, 'also-gitee': boolean, 'allow-partial': boolean, include: single, mirror: single, png: boolean,
       refresh: boolean, 'no-open': boolean, 'export-json': boolean,
     } }).values
   } catch {
@@ -126,11 +134,32 @@ export function parseArgs(argv: string[], now = new Date()): Command {
   const year = unique(flags.year, 'year')
   if (!year) currentYear(timezone, now)
   const platforms = [...new Set((flags.platform ?? []).flatMap(value => value.split(',').map(platform)))]
+  if (!flags.auto && (flags['allow-partial'] || flags.mirror || flags.include || flags['also-gitee'])) {
+    throw new CliError('usage', '--allow-partial、--mirror、--include 和 --also-gitee 需要 --auto。')
+  }
+  if (flags['also-gitee'] || flags.mirror) {
+    if (!platforms.length) platforms.push('github', 'gitee')
+    if (platforms.length !== 2) throw new CliError('scope', '--also-gitee 和 --mirror 需要两个平台。')
+  }
+  if (flags.include && (flags.repo || flags.org)) throw new CliError('scope', '--include 仅与自动发现一起使用，限定范围请用 --repo 或 --org。')
+  const mirrors = new Set<string>()
+  for (const pair of flags.mirror ?? []) {
+    const [left, right, extra] = pair.toLowerCase().split('=')
+    if (!left?.startsWith('github:') || !right?.startsWith('gitee:') || extra !== undefined) {
+      throw new CliError('scope', '请使用 --mirror github:owner/repo=gitee:owner/repo。')
+    }
+    for (const name of names([left, right], platforms, 'mirror')) {
+      if (mirrors.has(name)) throw new CliError('scope', '同一仓库只能指定一次镜像关系。')
+      mirrors.add(name)
+    }
+  }
   const options: GenerateOptions = {
     mode: 'generate', timezone, platforms,
     year: year ? parseYear(year, timezone, now) : undefined,
     output: directory(unique(flags.output, 'output') ?? '.'),
-    exportJson: !!flags['export-json'], noOpen: !!flags['no-open'], refresh: !!flags.refresh,
+    exportJson: !!flags['export-json'], auto: !!flags.auto, alsoGitee: !!flags['also-gitee'], allowPartial: !!flags['allow-partial'],
+    include: flags.include, mirrors: flags.mirror, png: !!flags.png,
+    noOpen: !!flags.auto || !!flags['no-open'], refresh: !!flags.refresh,
     repos: flags.repo ?? [], orgs: flags.org ?? [], exclude: flags.exclude ?? [],
   }
   return { ...options, ...resolveScope(options, platforms) }

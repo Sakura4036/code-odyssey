@@ -291,3 +291,43 @@ test('retrying only missing tasks keeps the completed PR lists and allows a task
   assert.deepEqual(source.merges, [])
   assert.match(log.join(' '), /创建任务未知.*创建任务 1/)
 })
+
+test('retry one failed Gitee comment page without repeating verified PR details from this run', async t => {
+  const { prompt, log } = setup(t, 'r')
+  const calls = new Map<number, number>()
+  const [source] = await collectScheduled(session, [{ ...repo, platform: 'gitee' }], prompt, fake((_, path) => {
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
+    if (path.includes('/commits?')) return history(1)
+    if (path.includes('/issues?')) return []
+    if (path.includes('/pulls?')) return Array.from({ length: 12 }, (_, i) => ({ ...pull, number: i + 1 }))
+    if (path.endsWith('/operate_logs')) return []
+    const n = Number(path.match(/pulls\/(\d+)\/comments/)?.[1])
+    assert(n > 0)
+    calls.set(n, (calls.get(n) ?? 0) + 1)
+    if (n === 11 && calls.get(n) === 1) throw new ApiError('timeout')
+    return [{ id: n, user: { id: 8 }, comment_type: 'diff_comment', created_at: pull.created_at }]
+  }))
+  assert.equal(source.comments?.length, 12)
+  assert.equal(calls.get(11), 2)
+  for (const [n, count] of calls) if (n !== 11) assert.equal(count, 1)
+  assert.ok(log.some(line => line.includes('协作明细')))
+  assert.ok(!log.some(line => line.includes('采集进度') && line.includes('预计剩余')))
+})
+
+test('unattended recovery retries a transient category once and keeps other verified PR details in memory', async t => {
+  const { prompt } = setup(t)
+  const called = new Map<number, number>()
+  const [source] = await collectScheduled({ ...session, auto: true }, [{ ...repo, platform: 'gitee' }], prompt, fake((_, path) => {
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
+    if (path.includes('/commits?')) return history(1)
+    if (path.includes('/issues?')) return []
+    if (path.includes('/pulls?')) return [pull, { ...pull, number: 5 }]
+    if (path.endsWith('/operate_logs')) return []
+    const n = Number(path.match(/pulls\/(\d+)\/comments/)?.[1])
+    called.set(n, (called.get(n) ?? 0) + 1)
+    if (n === 5 && called.get(n) === 1) throw new ApiError('transient')
+    return [{ id: n, user: { id: 8 }, comment_type: 'diff_comment', created_at: pull.created_at }]
+  }))
+  assert.equal(source.comments?.length, 2)
+  assert.deepEqual([...called], [[3, 1], [5, 2]])
+})

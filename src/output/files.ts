@@ -4,7 +4,8 @@ import { mkdir, open } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { CliError } from '../cli/args.js'
 
-type Reports = { html?: string, json?: string }
+type Reports = { html?: string, json?: string, png?: string }
+type Contents = { html?: string, json?: string, png?: Buffer }
 type Identity = { dev: bigint, ino: bigint }
 type File = { path: string, id?: Identity }
 
@@ -33,8 +34,8 @@ function failure(path: string, error: unknown, kept: string[]) {
   return new CliError('output', `无法完成报告输出（${reason}）：${path}。${remaining}`)
 }
 
-export async function writeReports(directory: string, year: number, contents: Reports): Promise<Reports> {
-  const extensions = (['html', 'json'] as const).filter(ext => contents[ext] !== undefined)
+export async function writeReports(directory: string, year: number, contents: Contents): Promise<Reports> {
+  const extensions = (['html', 'json', 'png'] as const).filter(ext => contents[ext] !== undefined)
   if (!extensions.length || !Number.isInteger(year) || year < 1000 || year > 9999) {
     throw new CliError('output', '请提供报告内容和有效年份。')
   }
@@ -66,7 +67,7 @@ export async function writeReports(directory: string, year: number, contents: Re
     const published: File[] = []
     try {
       for (const file of staged) {
-        path = base + '.' + file.ext
+        path = base + (file.ext === 'png' ? '-card.png' : '.' + file.ext)
         if (!matches(file)) throw new Error()
         linkSync(file.path, path)
         published.push({ path, id: file.id })

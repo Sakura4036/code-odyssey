@@ -15,6 +15,12 @@ const help = `Code Odyssey · 代码奇旅
   --output 目录               输出目录，默认为当前目录
   --export-json               额外导出同名 JSON
   --no-open                   生成后不打开浏览器
+  --auto                      无需输入，默认本年和已登录平台，不打开浏览器
+  --include 平台:owner/repo   自动发现时额外核验仓库，可重复
+  --mirror github:a/x=gitee:b/x  自动模式明确确认的一对镜像，可重复
+  --also-gitee                自动模式从双平台采集另生成仅 Gitee 报告
+  --allow-partial             自动模式保留已核实数据，默认缺项时失败
+  --png                       同时导出竖版角色卡，需 Playwright Chromium
   --refresh                   忽略本次所选范围的详情缓存
   --clear-cache               单独清理详情缓存
   --help                      查看帮助
@@ -37,7 +43,7 @@ try {
       console.log(`已清理 ${await clearCache()} 条详情缓存。`)
       break
     case 'generate': {
-      const prompt = createPrompt()
+      const prompt = createPrompt(options.auto)
       try {
         await run(options, prompt, now)
         break

@@ -34,11 +34,12 @@ export async function startSession(options: GenerateOptions, prompt: Prompt, now
     throw new CliError('unavailable', '没有可用账号，请检查登录状态或调整 --platform 后重试。')
   }
   if (available.length < options.platforms.length) {
+    if (options.auto) throw new CliError('unavailable', '指定平台未全部登录，自动生成已停止。')
     const answer = await prompt.ask(`是否仅使用 ${available[0].platform} 继续？[y/N]`)
     if (!/^(y|yes)$/i.test(answer)) throw new CliError('cancelled', '已取消。')
   }
   let accounts = available
-  if (!options.platforms.length && available.length > 1) {
+  if (!options.auto && !options.platforms.length && available.length > 1) {
     const answer = await prompt.ask('请选择平台 github、gitee 或 github,gitee [github,gitee]：')
     const selected = new Set((answer || 'github,gitee').split(',').map(name => name.trim()))
     accounts = available.filter(account => selected.has(account.platform))
@@ -48,8 +49,8 @@ export async function startSession(options: GenerateOptions, prompt: Prompt, now
   const scope = resolveScope(options, platforms)
   const { timezone } = options
   const current = currentYear(timezone, now)
-  const year = options.year ?? parseYear(
+  const year = options.year ?? (options.auto ? current : parseYear(
     await prompt.ask(`回顾年份 [${current}]：`) || String(current), timezone, now,
-  )
+  ))
   return { ...options, ...scope, platforms, accounts, year, cutoff }
 }

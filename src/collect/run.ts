@@ -4,7 +4,7 @@ import { chooseRecovery } from '../cli/recovery.js'
 import type { Session } from '../cli/session.js'
 import type { Repository } from '../providers/discovery.js'
 import { api, ApiError } from '../providers/process.js'
-import { collectCollaboration, type Collaboration } from './collaboration.js'
+import { collectCollaboration, type Collaboration, type CollaborationProgress } from './collaboration.js'
 import { collectCommits, type Commit } from './commits.js'
 import { collectDetails, eligibleForStats } from './queue.js'
 import { scheduledApi } from './requests.js'
@@ -35,6 +35,7 @@ function coverage(source: Source) {
 interface Result {
   source: Source
   problems: string[]
+  progress: CollaborationProgress
 }
 
 export async function collect(
@@ -49,7 +50,10 @@ export async function collectScheduled(
   const stopped = new Map<Platform, ApiError>()
   const controller = new AbortController()
   const signal = AbortSignal.any([controller.signal, prompt.signal])
-  const results: Result[] = repos.map(repo => ({ source: { repo }, problems: [] }))
+  const results: Result[] = repos.map(repo => ({
+    source: { repo }, problems: [],
+    progress: { write: prompt.write, comments: new Map(), reviews: new Map(), merges: new Map() },
+  }))
   for (const repo of repos) {
     const account = session.accounts.find(a => a.platform === repo.platform)
     if (!account || !/^[1-9]\d*$/.test(account.id) || !/^[1-9]\d*$/.test(repo.id)) {
@@ -57,11 +61,12 @@ export async function collectScheduled(
     }
   }
 
-  async function attempt({ source, problems }: Result) {
+  async function attempt({ source, problems, progress }: Result) {
     const { repo } = source
     const { platform } = repo
     const account = session.accounts.find(a => a.platform === platform)!
     problems.length = 0
+    const causes = new Set<ApiError['code']>()
     const paused = stopped.get(platform)
     if (paused) {
       problems.push(`${platform} 采集已停止，${paused.message}`)
@@ -81,6 +86,7 @@ export async function collectScheduled(
       })
       const counts = new Map<ApiError['code'], number>()
       for (const code of result.failures.values()) counts.set(code, (counts.get(code) ?? 0) + 1)
+      for (const code of counts.keys()) causes.add(code)
       return [...counts].map(([code, n]) => `缺少 ${n} 条提交的增删数，${new ApiError(code).message}`)
     }
 
@@ -94,11 +100,15 @@ export async function collectScheduled(
         if (data.reviews) source.reviews ??= data.reviews
         if (data.comments) source.comments ??= data.comments
       }
-      const data = await collectCollaboration(repo, account, session, dispatch, signal, keep, needed)
+      const data = await collectCollaboration(repo, account, session, dispatch, signal, keep, needed, progress)
       keep(data)
+      if (source.comments) progress.comments.clear()
+      if (source.reviews) progress.reviews.clear()
+      if (source.merges) progress.merges.clear()
       const failures: string[] = []
       for (const key of needed) {
         const code = data.failures[key]
+        if (!source[key] && code) causes.add(code)
         if (!source[key] && code) failures.push(`${labels[key]}未知，${new ApiError(code).message}`)
       }
       return failures
@@ -112,6 +122,7 @@ export async function collectScheduled(
       }
       const error = part.reason
       if (!(error instanceof ApiError) || error.code === 'cancelled') throw error
+      causes.add(error.code)
       if (error.stopsPlatform) stopped.set(platform, error)
       if (index === 0 && source.commits) {
         const missing = source.commits.filter(c => eligibleForStats(c) && !c.stats).length
@@ -121,6 +132,7 @@ export async function collectScheduled(
         problems.push(`${missing}未知，${error.message}`)
       }
     }
+    return causes.size > 0 && [...causes].every(code => code === 'timeout' || code === 'transient')
   }
 
   prompt.write(`开始采集 ${repos.length} 个仓库。`)
@@ -132,10 +144,14 @@ export async function collectScheduled(
     async function worker() {
       for (const result of pending) {
         signal.throwIfAborted()
-        await attempt(result)
+        const transient = await attempt(result)
+        if (session.auto && transient && !stopped.has(platform)) {
+          prompt.write(`${platform}:${result.source.repo.fullName} 自动重试未完成项一次。`)
+          await attempt(result)
+        }
         done++
-        const eta = Math.ceil((performance.now() - started) / done * (repos.length - done) / 1000)
-        prompt.write(`采集进度 ${done}/${repos.length} · ${platform}:${result.source.repo.fullName} · ${coverage(result.source)} · 预计剩余 ${eta} 秒`)
+        const elapsed = Math.round((performance.now() - started) / 1000)
+        prompt.write(`采集进度 ${done}/${repos.length} · ${platform}:${result.source.repo.fullName} · ${coverage(result.source)} · 已用 ${elapsed} 秒`)
       }
     }
     return Array.from({ length: Math.min(group.length, 4) }, worker)
@@ -151,13 +167,20 @@ export async function collectScheduled(
 
   const incomplete = results.filter(result => result.problems.length).length
   prompt.write(`采集汇总：${repos.length} 个仓库，${incomplete} 个未完成。`)
+  if (session.auto && incomplete && !session.allowPartial) {
+    for (const { source, problems } of results) {
+      if (problems.length) prompt.write(`${source.repo.platform}:${source.repo.fullName} · ${problems.join('，')}`)
+    }
+    throw new CliError('incomplete', '采集不完整，未写入报告。请重试或用 --allow-partial 保留已核实的数据。')
+  }
   const kept: Source[] = []
   for (const result of results) {
     const { source, problems } = result
     const { repo } = source
     let skip = false
     while (problems.length) {
-      const choice = await chooseRecovery(prompt, repo, problems, active(source), !stopped.has(repo.platform))
+      if (session.auto) prompt.write(`${repo.platform}:${repo.fullName} · ${problems.join('，')}`)
+      const choice = session.auto ? (active(source) ? 'keep' : 'skip') : await chooseRecovery(prompt, repo, problems, active(source), !stopped.has(repo.platform))
       if (choice === 'retry') {
         await attempt(result)
         prompt.write(`${repo.platform}:${repo.fullName} · ${coverage(source)}`)

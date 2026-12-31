@@ -128,3 +128,14 @@ test('independent processes competing for the same names preserve complete pairs
     assert.equal(fs.readFileSync(output.json, 'utf8'), String(i))
   }
 })
+
+test('an existing card reserves its sequence across formats', async t => {
+  const dir = fixture(t)
+  const original = join(dir, 'code-odyssey-2026-card.png')
+  fs.writeFileSync(original, 'keep')
+  const output = await writeReports(dir, 2026, { ...report, png: Buffer.from('new') })
+  assert.equal(output.png, join(dir, 'code-odyssey-2026-2-card.png'))
+  assert.equal(output.html, join(dir, 'code-odyssey-2026-2.html'))
+  assert.equal(fs.readFileSync(original, 'utf8'), 'keep')
+  assert.equal(fs.readFileSync(output.png!, 'utf8'), 'new')
+})

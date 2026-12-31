@@ -66,8 +66,8 @@ export async function collectDetails(
     if (!progress || stop.aborted) return
     const remaining = pending.length - completed
     const seconds = Math.ceil((performance.now() - started) * remaining / Math.max(1, completed) / 1000)
-    const eta = remaining && !completed ? '估算中' : `${seconds} 秒`
-    progress(`${repo.platform}:${repo.fullName} 详情 ${hits + completed}/${shas.length}，缓存命中 ${hits}，失败 ${failures.size}，预计剩余 ${eta}`)
+    const eta = remaining && completed < 10 ? '估算中' : `${seconds} 秒`
+    progress(`${repo.platform}:${repo.fullName} 详情 ${hits + completed}/${shas.length}，缓存命中 ${hits}，失败 ${failures.size}，本仓详情预计剩余 ${eta}`)
   }
   update()
   await run(count, github ? 2 : 6, async index => {

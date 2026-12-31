@@ -260,3 +260,22 @@ test('platform-wide verification errors stop further requests on the affected pl
   assert.deepEqual(dual.selected, ['github:lab/archive'], dual.output)
   assert.doesNotMatch(calls(), /gitee \/repos\/lab\/archive/)
 })
+
+test('unattended additions respect exclusions, verify forks and leave the saved selection unchanged', posix, t => {
+  const { run } = fixture(t)
+  const baseline = run(['remove team/active', 'done', 'y'])
+  const expanded = run([], ['--auto', '--include', 'team/active', '--include', 'team/recent', '--include', 'lab/archive',
+    '--exclude', 'lab/archive'], 'fork')
+  assert.deepEqual(expanded.selected, ['github:lab/review', 'github:team/recent'], expanded.output)
+  assert.match(expanded.output, /PARENT team\/recent 42/)
+  assert.deepEqual(run(['done', 'y']).selected, baseline.selected)
+  const denied = run([], ['--auto', '--include', 'lab/archive'], 'hidden')
+  assert.notEqual(denied.status, 0)
+  assert.match(denied.output, /allow-partial/)
+})
+
+test('unattended Gitee selects accessible repositories and respects explicit exclusions', posix, t => {
+  const { run } = fixture(t)
+  const result = run([], ['--auto', '--exclude', 'team/recent'], 'first', 1, 2025, 'gitee')
+  assert.deepEqual(result.selected, ['gitee:team/active'], result.output)
+})

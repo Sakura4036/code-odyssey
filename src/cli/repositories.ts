@@ -34,10 +34,14 @@ export async function selectRepositories(session: Session, prompt: Prompt, reque
   const rows = new Map<string, Row>()
   const history = new Map<Platform, RepositoryChoice[]>()
   let complete = true
+  const partial = (message: string) => {
+    if (session.auto && !session.allowPartial) throw new CliError('scope', message + ' 需要保留其余仓库时请加 --allow-partial。')
+  }
   const stopped = new Set<Platform>()
 
   function stop(platform: Platform, error: unknown) {
     if (!(error instanceof ApiError) || !error.stopsPlatform) throw error
+    partial(platform + ' 仓库发现已停止。')
     stopped.add(platform)
     complete = false
     prompt.write(`${platform} 仓库选择已停止，本轮跳过该平台。${error.message}`)
@@ -59,10 +63,16 @@ export async function selectRepositories(session: Session, prompt: Prompt, reque
         if (!(error instanceof ApiError) || error.code === 'cancelled') throw error
         if (error.stopsPlatform) return stop(account.platform, error)
         if (check.restore && (error.code === 'not-found' || error.code === 'forbidden')) {
+          partial(name + ' 暂不可见。')
           prompt.write(`${name} 暂不可见，保留上次选择，本轮跳过。`)
           return
         }
         prompt.write(`${name} 验证失败。${error.message}`)
+      }
+      if (session.auto) {
+        partial(name + ' 验证失败。')
+        prompt.write(name + ' 本轮跳过。')
+        return
       }
       while (true) {
         const answer = (await prompt.ask('[r] 重试 · [s] 跳过整仓 · [q] 取消：')).toLowerCase()
@@ -78,12 +88,15 @@ export async function selectRepositories(session: Session, prompt: Prompt, reque
     }
   }
 
-  async function add(name: string, prior?: RepositoryChoice) {
+  async function add(name: string, prior?: RepositoryChoice, respectExclusions = false) {
     if (blocked.has(name.toLowerCase())) return
     const [platform, fullName] = name.split(':')
     const repo = rows.get(name.toLowerCase())?.repo ?? await verify(platform, fullName, { restore: !!prior })
     if (!repo) return
+    if (respectExclusions && history.get(repo.platform)?.some(item => item.state === 'excluded' &&
+        (item.id === repo.id || item.fullName.toLowerCase() === repo.fullName.toLowerCase()))) return
     if (prior?.id && repo.id !== prior.id) {
+      partial(name + ' 仓库身份已变更。')
       prompt.write(`${name} 仓库身份已变更，不沿用上次选择。`)
       return
     }
@@ -108,13 +121,17 @@ export async function selectRepositories(session: Session, prompt: Prompt, reque
       continue
     }
     for (const warning of result.warnings) prompt.write(warning)
-    if (!result.complete) complete = false
+    if (!result.complete) {
+      partial(platform + ' 发现不完整。')
+      complete = false
+    }
     for (const { evidence, ...repo } of result.candidates) {
       const id = key(repo)
       visible.add(repo.id)
       const prior = saved.get(repo.id) ?? saved.get(repo.fullName.toLowerCase())
       const inScope = restricted ? orgs.has(id.split('/')[0]) : prior === 'selected' || evidence === 'year'
-      const state = blocked.has(id) ? 'blocked' : prior === 'excluded' ? 'excluded' : inScope ? 'selected' : 'available'
+      const includeGitee = session.auto && !restricted && platform === 'gitee' && !prior
+      const state = blocked.has(id) ? 'blocked' : prior === 'excluded' ? 'excluded' : inScope || includeGitee ? 'selected' : 'available'
       rows.set(id, { repo, evidence, state, fresh: saved.size > 0 && !prior })
     }
     if (restricted) continue
@@ -126,6 +143,23 @@ export async function selectRepositories(session: Session, prompt: Prompt, reque
     }
   }
   for (const name of session.repos) await add(name)
+  for (const name of session.include ?? []) {
+    if (rows.get(name.toLowerCase())?.state !== 'excluded') await add(name, undefined, true)
+  }
+
+  if (session.auto) {
+    for (const [id, row] of rows) {
+      const { repo } = row
+      if (row.state !== 'selected' || !repo.fork || repo.parentId) continue
+      const verified = await verify(repo.platform, repo.fullName, { forkId: repo.id })
+      if (verified) row.repo = { ...repo, ...verified }
+      else rows.delete(id)
+    }
+    const selected = [...rows.values()].filter(r => r.state === 'selected').map(r => r.repo)
+    if (!selected.length) throw new CliError('scope', '未选中仓库，请检查年份、平台、排除项或 --repo。')
+    for (const repo of selected) prompt.write(`已选 ${repo.platform}:${repo.fullName}`)
+    return selected
+  }
 
   function list(search = '') {
     const labels = { year: `${session.year} 年有贡献证据`, recent: '近期候选', unknown: '年度证据未知' }

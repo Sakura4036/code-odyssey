@@ -63,3 +63,16 @@ test('repeated selections retain each distinct platform and repository', () => {
   assert.deepEqual(options.orgs, ['gitee:a'])
   assert.deepEqual(options.exclude, ['github:a/b'])
 })
+
+test('unattended options reject ambiguous authorizations before platform discovery', () => {
+  for (const args of [
+    ['--also-gitee'], ['--allow-partial'], ['--auto', '--platform', 'gitee', '--also-gitee'],
+    ['--auto', '--mirror', 'x/y=u/v'], ['--auto', '--include', 'aa/bb', '--repo', 'c/d'],
+    ['--auto', '--mirror', 'github:a/b=gitee:c/d', '--mirror', 'github:A/B=gitee:e/f'],
+  ]) assert.throws(() => parseArgs(args))
+  const command = parseArgs(['--auto', '--also-gitee', '--include', 'gitee:lab/extra'])
+  assert.equal(command.mode, 'generate')
+  assert.deepEqual(command.platforms, ['github', 'gitee'])
+  assert.equal(command.noOpen, true)
+  assert.equal(command.refresh, false)
+})

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mirrorCandidates, rankOverlap } from '../../src/analysis/mirrors.js'
-import { confirmGroups } from '../../src/cli/mirrors.js'
+import { confirmGroups, explicitGroups } from '../../src/cli/mirrors.js'
 import type { Prompt } from '../../src/cli/prompt.js'
 import type { Source } from '../../src/collect/run.js'
 
@@ -84,4 +84,13 @@ test('a declined pair cannot be linked indirectly, edits apply only after a new 
   assert.deepEqual(await confirmGroups(sources, script('none').prompt), [])
   assert.deepEqual(await confirmGroups(sources.reverse(), script('1', 'edit', 'all', 'y').prompt),
     [['gitee:3', 'github:1', 'github:2']])
+})
+
+test('automatic mirrors require both explicit names and sufficient overlap', () => {
+  const sources = [source('github', '1', 12), source('gitee', '2', 10)]
+  const pair = ['github:Owner/project=gitee:owner/project']
+  assert.deepEqual(explicitGroups(sources, []), [])
+  assert.deepEqual(explicitGroups(sources, pair), [['github:1', 'gitee:2']])
+  assert.throws(() => explicitGroups(sources.slice(1), pair), { code: 'scope' })
+  assert.throws(() => explicitGroups([sources[0], source('gitee', '2', 3)], pair), { code: 'scope' })
 })
