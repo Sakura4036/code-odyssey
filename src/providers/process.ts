@@ -30,19 +30,26 @@ export class ApiError extends CliError {
 
 interface Options {
   query?: string
+  variables?: Record<string, string>
   signal?: AbortSignal
   timeoutMs?: number
   maxBytes?: number
 }
 
-function requestArgs(platform: Platform, path: string, query?: string) {
+function requestArgs(platform: Platform, path: string, { query, variables }: Options) {
   if (query !== undefined) {
     if (platform !== 'github' || !/^\s*(?:query\b|\{)/.test(query) || /\b(?:mutation|subscription)\b/i.test(query)) {
       throw new ApiError('invalid')
     }
-    return ['api', 'graphql', '-f', 'query=' + query]
+    const args = ['api', 'graphql', '-f', 'query=' + query]
+    for (const [key, value] of Object.entries(variables ?? {})) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || ['query', 'operationName', 'variables'].includes(key)
+        || typeof value !== 'string' || value.includes('\0')) throw new ApiError('invalid')
+      args.push('-f', key + '=' + value)
+    }
+    return args
   }
-  if (!/^\/(?!\/)/.test(path) || path.includes('\0')) throw new ApiError('invalid')
+  if (variables !== undefined || !/^\/(?!\/)/.test(path) || path.includes('\0')) throw new ApiError('invalid')
   return ['api', '-X', 'GET', path]
 }
 
@@ -58,7 +65,7 @@ function classify(text: string): Code {
 export async function api<T = unknown>(platform: Platform, path: string, options: Options = {}): Promise<T> {
   const { signal, timeoutMs = 120_000, maxBytes = 32 * 1024 * 1024 } = options
   if (signal?.aborted) throw new ApiError('cancelled')
-  const args = requestArgs(platform, path, options.query)
+  const args = requestArgs(platform, path, options)
   return new Promise((resolve, reject) => {
     let spawned
     try {

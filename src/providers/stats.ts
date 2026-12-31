@@ -14,31 +14,30 @@ type GraphResponse = {
   errors?: { type?: string, path?: string[] }[]
 }
 
-function queryFor(fullName: string, shas: string[]) {
-  const [owner, name] = fullName.split('/').map(value => JSON.stringify(value))
+function queryFor(shas: string[]) {
   const fields = shas.map((sha, index) =>
     `c${index}:object(oid:${JSON.stringify(sha)}) { ... on Commit { oid additions deletions } }`)
-  return `query { repository(owner:${owner},name:${name}) { ${fields.join(' ')} } }`
+  return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(' ')} } }`
 }
 
 export async function fetchStats(
   repo: Repository, shas: string[], request: typeof api = api, signal?: AbortSignal,
 ): Promise<Map<string, Stats | ApiError>> {
   const result = new Map<string, Stats | ApiError>()
-  const name = repo.fullName.split('/').map(encodeURIComponent).join('/')
+  const [owner, name] = repo.fullName.split('/')
 
   async function batch(items: string[], retryPartial: boolean): Promise<void> {
     if (signal?.aborted) throw new ApiError('cancelled')
     try {
       if (repo.platform === 'gitee') {
         const sha = items[0]
-        const path = '/repos/' + name + '/commits/' + encodeURIComponent(sha)
+        const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits/${encodeURIComponent(sha)}`
         const detail = await request<{ sha: string, stats: Stats }>('gitee', path, { signal })
         result.set(sha, counts(detail?.sha === sha ? detail.stats : undefined))
         return
       }
-      const query = queryFor(repo.fullName, items)
-      const response = await request<GraphResponse>('github', 'graphql', { query, signal })
+      const query = queryFor(items)
+      const response = await request<GraphResponse>('github', 'graphql', { query, variables: { owner, name }, signal })
       const errors = Array.isArray(response?.errors) ? response.errors : []
       if (errors.some(e => e?.type === 'UNAUTHENTICATED')) throw new ApiError('auth')
       const limited = errors.some(e => e?.type === 'RATE_LIMITED')

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { api, ApiError } from '../../src/providers/process.js'
+import { fetchStats } from '../../src/providers/stats.js'
 
 const posix = { skip: process.platform === 'win32' }
 
@@ -62,9 +63,13 @@ test('keeps partial GraphQL data on nonzero exit and restricts operations', posi
     data: { args: ['api', 'graphql', '-f', 'query=' + query], missing: null },
     errors: [{ path: ['missing'] }],
   })
-  for (const bad of ['mutation { x }', query + ' mutation { x }', 'subscription { x }', '']) {
+  for (const bad of ['mutation { x }', query + ' mutation { x }', 'subscription { x }', query + '\nsubscription Later { x }', '']) {
     await assert.rejects(api('github', 'graphql', { query: bad }), { code: 'invalid' })
   }
+  for (const key of ['query', 'operationName', 'variables', 'query[]', 'name=bad']) {
+    await assert.rejects(api('github', 'graphql', { query, variables: { [key]: 'mutation { x }' } }), { code: 'invalid' })
+  }
+  await assert.rejects(api('github', '/user', { variables: { name: 'x' } }), { code: 'invalid' })
   await assert.rejects(api('gitee', 'graphql', { query }), { code: 'invalid' })
   await assert.rejects(api('github', '--method=DELETE'), { code: 'invalid' })
 })
@@ -118,4 +123,29 @@ test('Gitee risk interception is distinct from a repository 403 and never prints
   await assert.rejects(api('gitee', '/forbidden'), { code: 'forbidden' })
   await assert.rejects(api('gitee', '/rate'), { code: 'rate' })
   assert.ok(await api('gitee', '/success'))
+})
+
+test('stats pass names resembling operations as literal gh fields outside the query', posix, async t => {
+  const dir = fixture(t, `
+    require('node:fs').appendFileSync(__dirname + '/calls', JSON.stringify(process.argv.slice(2)) + '\\n')
+    const c0 = { oid: 'a'.repeat(40), additions: 3, deletions: 1 }
+    const c1 = { oid: 'b'.repeat(40), additions: 0, deletions: 2 }
+    console.log(JSON.stringify({ data: { repository: { c0, c1 } } }))
+  `)
+  const shas = ['a'.repeat(40), 'b'.repeat(40)]
+  const names = ['acme/subscription-service', 'acme/mutation-testing', 'mutation/acme']
+  for (const fullName of names) {
+    const result = await fetchStats({ platform: 'github', id: '1', fullName, defaultBranch: 'main' }, shas)
+    assert.deepEqual([...result.values()], [{ additions: 3, deletions: 1 }, { additions: 0, deletions: 2 }])
+  }
+  const calls = readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
+  assert.equal(calls.length, 3)
+  const query = calls[0][3]
+  assert.match(query, /^query=query\s*\(\$owner:\s*String!,\s*\$name:\s*String!\)/)
+  assert.match(query, /repository\(owner:\s*\$owner,\s*name:\s*\$name\)/)
+  assert.doesNotMatch(query, /acme|subscription|mutation/)
+  for (const [index, fullName] of names.entries()) {
+    const [owner, name] = fullName.split('/')
+    assert.deepEqual(calls[index], ['api', 'graphql', '-f', query, '-f', 'owner=' + owner, '-f', 'name=' + name])
+  }
 })

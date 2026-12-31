@@ -11,6 +11,10 @@ const stats = { additions: 0, deletions: 18 }
 function fixture(...responses: unknown[]) {
   const calls: string[] = []
   const request: typeof api = async <T>(...args: Parameters<typeof api>) => {
+    if (args[0] === 'github') {
+      assert.deepEqual(args[2]?.variables, { owner: 'owl', name: 'forest' })
+      assert.doesNotMatch(args[2]!.query!, /owl|forest/)
+    }
     calls.push(args[2]?.query ?? args[1])
     assert.ok(responses.length > 0)
     const response = responses.shift()
