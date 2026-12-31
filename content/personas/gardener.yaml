@@ -1,7 +1,7 @@
 - id: gardener
-  name: 绿格园丁
-  quip: 每天种下一格绿。
-  description: 日历上的绿格，一天一天种出来。
+  name: 绿格大户
+  quip: 这哪是贡献日历，这是我的私家草坪。
+  description: 今年有 {activeDays} 天留下了贡献
   gates:
     - { metric: activeDays, min: 12 }
   tiers:

@@ -45,6 +45,7 @@ export interface DisplayFacts extends Totals {
   peakHour?: number
   days: { date: string, contributions: number, commits: number, repositories: number }[]
   months: number[]
+  monthlyLines?: { additions: number, deletions: number }[]
   hours: number[]
   repositories: (Totals & { name: string, platforms: Platform[], mainLanguages: string[] })[]
   platforms: (Totals & { platform: Platform })[]
@@ -235,6 +236,17 @@ function aggregate(sources: Source[], membership: Map<string, string>, local: Re
   return { totals, dates, commits, issues, merges, pulls, reviews, comments, complete }
 }
 
+export function monthlyLines(commits: FactCommit[], asOf: string) {
+  const months = Array.from({ length: Number(asOf.slice(5, 7)) }, () => ({ additions: 0, deletions: 0 }))
+  for (const { date, stats } of commits) {
+    if (!stats) continue
+    const month = months[Number(date.slice(5, 7)) - 1]
+    month.additions += stats.additions
+    month.deletions += stats.deletions
+  }
+  return months
+}
+
 function clock({ commits, complete }: Pick<Facts, 'commits' | 'complete'>) {
   if (!complete.commits || !commits.length) return { hours: [] }
   const hours = Array<number>(24).fill(0)
@@ -306,6 +318,7 @@ export function analyze(sources: Source[], session: Session, groups: string[][] 
     groups: grouped.map(members => members.map(key)),
     repoNames: Object.fromEntries(normalized.map(s => [key(s), s.repo.fullName])),
     display: { year, timezone, asOf, ...totals, ...clock(events),
+      monthlyLines: events.complete.lines && totals.changes !== undefined ? monthlyLines(events.commits, asOf) : undefined,
       ...calendar(dates, events.complete.contributions, year, asOf), repositories, platforms, platformOverlap },
   }
 }

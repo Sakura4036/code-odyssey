@@ -19,6 +19,7 @@ test('代表勋章直达对应大图，筛选、返回和开箱共用解锁总�
   assert.deepEqual(await medals.locator('b').allTextContents(), report.representative.slice(0, 3).map(a => a.name))
   await medals.nth(1).click()
   assert.equal(await album.locator('h3').textContent(), report.representative[1].name)
+  assert.equal(await album.locator('.album-copy strong').textContent(), report.representative[1].quip)
   assert.equal(await album.locator('.album-detail p').textContent(), report.representative[1].description)
   assert.equal(await album.locator('.album-tier').count(), 5)
   assert.equal(await album.locator('.album-slot').count(), items.length)
@@ -60,6 +61,7 @@ test('代表勋章直达对应大图，筛选、返回和开箱共用解锁总�
 test('未揭晓的隐藏成就只显示问号和线索，未获成就时仍可浏览', async t => {
   const report = sample('sparse')
   const secret = report.achievements.find(a => !a.unlocked && a.rarity === 'hidden')!
+  secret.quip = '不能显示的短句'
   secret.name = '不能显示的名字'
   secret.description = '不能显示的详情'
   report.representative = []

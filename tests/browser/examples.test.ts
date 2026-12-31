@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { chromium } from 'playwright'
 
-for (const [name, title] of Object.entries({ night: '暗夜守望者', ranger: '全栈游侠', guard: '合并守门人' })) {
+for (const [name, title] of Object.entries({ night: '凌晨扛把子', ranger: '仓库分身王', guard: '审码神探' })) {
   test(name + ' · 断网打开示例，进入趣事和雪岭，下载对应角色卡', async t => {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
     t.after(() => browser.close())

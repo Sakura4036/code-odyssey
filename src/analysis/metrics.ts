@@ -4,6 +4,23 @@ import { classifyTitle } from './stories/title.js'
 
 export type Values = Partial<Record<Metric, number>>
 
+export function describePersona(template: string, values: Values, complete?: Facts['complete']) {
+  return template.replace(/( ?)\{(\w+)\}/g, (_, space: string, key: Metric) => {
+    const value = values[key]!
+    if (key === 'nightRatio' || key === 'focusRatio') {
+      return space + value.toLocaleString('zh-CN', { style: 'percent', maximumFractionDigits: 1, roundingMode: 'floor' })
+    }
+    const count = value.toLocaleString('zh-CN')
+    if (!complete) return space + count
+    const exact = key === 'reviewedPulls' ? complete.reviews && complete.comments
+      : key === 'comments' ? complete.comments
+      : key === 'pulls' || key === 'merged' ? complete.pulls
+      : key === 'activeDays' || key === 'contributions' ? complete.contributions
+      : complete.commits
+    return exact ? space + count : '至少 ' + count
+  })
+}
+
 export function meets(values: Values, gates: Condition[]) {
   return gates.every(({ metric, min, max }) => {
     const value = values[metric]

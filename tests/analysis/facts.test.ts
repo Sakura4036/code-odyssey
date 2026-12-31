@@ -58,6 +58,16 @@ test('§3.3 global counts, calendar and independent platform and group projectio
   assert.doesNotMatch(JSON.stringify(d), /private|authorId|sha|groupKeys|complete|github:10|gitee:8/)
 })
 
+test('月度增删按报告时区分月，跨平台去重，排除合并并保留中间空月', () => {
+  const march = { ...B, authoredAt: '2026-02-28T16:00:00Z' }
+  const merge = { ...B, sha: 'c'.repeat(40), parentCount: 2 }
+  const d = analyze([{ ...github, commits: [A, march, merge] }, gitee],
+    { ...session, cutoff: '2026-03-08T00:00:00Z' }).display
+  assert.deepEqual(d.monthlyLines, [A.stats, { additions: 0, deletions: 0 }, B.stats])
+  assert.equal(d.monthlyLines!.reduce((sum, m) => sum + m.additions + m.deletions, 0), d.changes)
+  assert.equal(analyze([{ ...github, commits: [merge] }], session).display.monthlyLines, undefined)
+})
+
 test('D5 whole pairs prefer complete values then numeric stable IDs, never excluded sources', () => {
   const missing = { ...github, commits: [{ ...A, stats: undefined }] }
   const smallId = { ...github, repo: { ...github.repo, id: '2' }, commits: [{ ...A, stats: { additions: 0, deletions: 9 } }] }
@@ -74,6 +84,7 @@ test('D5 whole pairs prefer complete values then numeric stable IDs, never exclu
   assert.equal(partial.display.commits, 2)
   assert.equal(partial.display.net, 7)
   assert.equal(partial.complete.lines, false)
+  assert.equal(partial.display.monthlyLines, undefined)
   const known = analyze([{ ...github, commits: [{ ...A, stats: { additions: 0, deletions: 0 } }] }], session)
   assert.equal(known.display.net, 0)
   assert.equal(known.complete.lines, true)

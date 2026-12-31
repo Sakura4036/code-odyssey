@@ -18,7 +18,7 @@ test('public report projects only display fields and uses the chosen persona to 
   const report = createReport(facts, session)
   assert.deepEqual(Object.keys(report).sort(), [
     'version', 'nickname', 'facts', 'rulesVersion', 'stories', 'reserve', 'primary',
-    'traits', 'radar', 'achievements', 'representative', 'hidden', 'decor',
+    'traits', 'radar', 'radarDetails', 'nightHabit', 'achievements', 'representative', 'hidden', 'decor',
   ].sort())
   assert.equal(report.version, version)
   assert.equal(report.rulesVersion, content.version)

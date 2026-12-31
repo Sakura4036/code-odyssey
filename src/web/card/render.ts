@@ -62,8 +62,12 @@ export async function drawCard(canvas: HTMLCanvasElement, input: CardInput): Pro
   lettering(c, title.name, margin, wide ? 248 : square ? 207 : 274, column, 124,
     wide ? 112 : square ? 80 : 92, '#ffebbc')
   c.restore()
-  lettering(c, title.quip, margin, wide ? 354 : square ? 329 : 429, column,
-    wide ? 86 : square ? 138 : 184, wide ? 40 : 36, '#fff0df', 'left', 5)
+  lettering(c, title.quip, margin, wide ? 330 : square ? 296 : 399, column,
+    wide ? 50 : square ? 84 : 116, wide ? 44 : square ? 36 : 44, '#fff0df', 'left', 3)
+  const reasonY = wide ? 380 : square ? 385 : 536
+  const reasonHeight = lettering(c, title.description, margin + 20, reasonY, column - 20,
+    wide ? 39 : square ? 76 : 116, wide ? 31 : square ? 28 : 32, '#bdedff', 'left', wide ? 1 : 3)
+  box(margin, reasonY - Math.round(reasonHeight / 2), 5, reasonHeight, rim)
 
   const sy = wide ? 480 : square ? 503 : 713
   const half = square ? 67 : wide ? 75 : 82

@@ -1,8 +1,9 @@
 - id: four-winds
   kind: achievement
-  name: 四风罗盘
+  name: 四项全能
   description: 提交、建任务、发起和合并 PR 各满 20 次。
-  clue: 四种贡献，都试着攒到二十次。
+  quip: 四个项目都报了名，还都上了领奖台。
+  clue: 四类贡献各满 20 次，合并算自己动手的。
   rarity: epic
   gates:
     - { metric: issues, min: 20 }
@@ -11,107 +12,120 @@
     - { metric: merges, min: 20 }
 - id: high-tide
   kind: achievement
-  name: 潮头浪尖
-  description: 单日留下至少 50 次贡献。
-  clue: 一天的潮水，能否漫过五十格？
+  name: 单日爆发
+  description: 一天贡献满 50 次。
+  quip: 日历只给你一格，委屈你了。
+  clue: 同一天的四类贡献相加达到 50 次。
   rarity: epic
   gates:
     - { metric: peakDayContributions, min: 50 }
 - id: long-beacon
   kind: achievement
-  name: 长明灯塔
+  name: 三十连击
   description: 连续 30 天都有贡献。
-  clue: 为灯塔接力点灯，连成三十天。
+  quip: 连击数到三十，奖杯我先替你举着。
+  clue: 连续 30 天，每天都要有贡献。
   rarity: epic
   gates:
     - { metric: streak, min: 30 }
 - id: first-orbit
   kind: achievement
-  name: 星环接力
-  description: 十二个月，每月都贡献至少 10 次。
-  clue: 一圈十二站，站站都留下两位数。
+  name: 月月两位数
+  description: 12 个月每月贡献至少 10 次。
+  quip: 再挑剔的月份，也给了你两位数。
+  clue: 全年每个月的贡献都要满 10 次。
   rarity: epic
   gates:
     - { metric: monthlyFloor, min: 10 }
 - id: dispatch
   kind: achievement
-  name: 远征委托
-  description: 创建至少 50 个任务。
-  clue: 让委托板挂满五十张任务单。
+  name: 任务批发商
+  description: 创建任务满 50 个。
+  quip: 你建的任务，够单开一场发布会。
+  clue: 今年亲手创建 50 个任务。
   rarity: epic
   gates:
     - { metric: issues, min: 50 }
 - id: harbor-master
   kind: achievement
-  name: 百舸入港
-  description: 亲手合并至少 100 个 PR。
-  clue: 一百次合并，认准握舵的人。
+  name: 合并上百次
+  description: 亲手合并满 100 个 PR。
+  quip: 合并按钮得给你办张贵宾卡。
+  clue: 亲手合并 100 个 PR，谁发起的都算。
   rarity: epic
   gates:
     - { metric: merges, min: 100 }
 - id: bridge
   kind: achievement
-  name: 双向栈桥
-  description: 发起 PR 和参与审查的 PR 各满 50 个。
-  clue: 提案与审查，桥的两端各走五十回。
+  name: 能提也能审
+  description: 发起和参与审查的 PR 各满 50 个。
+  quip: 发起人和审查人两桌，都得给你留座。
+  clue: 发起 50 个 PR，另参与审查 50 个 PR。
   rarity: epic
   gates:
     - { metric: pulls, min: 50 }
     - { metric: reviewedPulls, min: 50 }
 - id: island-hop
   kind: achievement
-  name: 跳岛航行
-  description: 同一天在至少 5 个仓库留下贡献。
-  clue: 在一张日历格里连起五座岛。
+  name: 一日五仓
+  description: 一天内在至少 5 个仓库有贡献。
+  quip: 你切仓库的速度，赶得上我切歌。
+  clue: 同一天在 5 个仓库留下贡献。
   rarity: epic
   gates:
     - { metric: peakDayGroups, min: 5 }
 - id: flagship
   kind: achievement
-  name: 旗舰下水
-  description: 一个仓库累计至少 500 次贡献。
-  clue: 让同一艘船的航程抵达五百。
+  name: 单仓五百次
+  description: 同一仓库贡献满 500 次。
+  quip: 这仓库的门禁，该录你的脸了。
+  clue: 选一个仓库看，累计贡献达到 500 次。
   rarity: epic
   gates:
     - { metric: peakRepoContributions, min: 500 }
 - id: lookout
   kind: achievement
-  name: 瞭望台
-  description: 参与审查至少 75 个不同的 PR。
-  clue: 数一数经过瞭望台的提案，重复的只算一次。
+  name: 审查老手
+  description: 参与审查满 75 个 PR。
+  quip: 别人看剧追到第七十五集，你看 PR。
+  clue: 参与审查 75 个不同的 PR。
   rarity: epic
   gates:
     - { metric: reviewedPulls, min: 75 }
 - id: astral-sea
   kind: achievement
-  name: 万象星海
-  description: 年度贡献度达到 10,000 次。
-  clue: 让年度贡献计数器亮起第五位。
+  name: 万次贡献
+  description: 年度贡献度满 10,000 次。
+  quip: 谦虚可以，先把五位数收起来。
+  clue: 全年四类贡献加起来达到 10,000 次。
   rarity: legendary
   gates:
     - { metric: contributions, min: 10000 }
 - id: twin-stars
   kind: achievement
-  name: 双星交会
-  description: 发起和亲手合并 PR 各满 200 次。
-  clue: 两条星轨，一条看发起，一条看执行，各两百次。
+  name: PR 双两百
+  description: 发起和亲手合并的 PR 各满 200 个。
+  quip: 两只手都忙，一只发，一只合。
+  clue: 发起 200 个 PR，并亲手合并 200 个，允许重合。
   rarity: legendary
   gates:
     - { metric: merges, min: 200 }
     - { metric: pulls, min: 200 }
 - id: lunar-cycle
   kind: achievement
-  name: 十二轮满月
-  description: 十二个月，每月都贡献至少 100 次。
-  clue: 让每一月的贡献都达到三位数。
+  name: 月月破百
+  description: 12 个月每月贡献至少 100 次。
+  quip: 最清闲的那个月，贡献也有三位数。
+  clue: 一年 12 个月，每个月都要贡献满 100 次。
   rarity: legendary
   gates:
     - { metric: monthlyFloor, min: 100 }
 - id: wild-compass
   kind: achievement
-  name: 四海领航
-  description: 四类贡献各达到 100 次。
-  clue: 向四个方向各航行一百步。
+  name: 四项全破百
+  description: 提交、建任务、发起和合并 PR 各满 100 次。
+  quip: 找你的短板？先从三位数里挑吧。
+  clue: 四类贡献各满 100 次，合并算自己动手的。
   rarity: legendary
   gates:
     - { metric: issues, min: 100 }
@@ -120,52 +134,58 @@
     - { metric: merges, min: 100 }
 - id: snowline
   kind: achievement
-  name: 越过雪线
+  name: 百日连击
   description: 连续 100 天都有贡献。
-  clue: 雪线上，一百个脚印连成一线。
+  quip: 这串连击，截张图得用长截图。
+  clue: 连续 100 天，每天都要有贡献。
   rarity: legendary
   gates:
     - { metric: streak, min: 100 }
 - id: cyclone
   kind: achievement
-  name: 风暴之眼
-  description: 单月贡献度达到 2,000 次。
-  clue: 在同一月里迎接两千次潮汐。
+  name: 单月两千次
+  description: 一个月贡献满 2,000 次。
+  quip: 这一个月，够单独出份年报。
+  clue: 看一个自然月，四类贡献合计达到 2,000 次。
   rarity: legendary
   gates:
     - { metric: peakMonthContributions, min: 2000 }
 - id: star-train
   kind: achievement
-  name: 银河列车
-  description: 同日贡献遍及 8 仓，全年活跃满 100 天。
-  clue: 一天八站，全年行车至少百日。
+  name: 一日八仓
+  description: 单日贡献涉及至少 8 仓，活跃满 100 天。
+  quip: 八个仓库同时点名，你居然都能答到。
+  clue: 活跃满 100 天，且有一天在至少 8 个仓库贡献过。
   rarity: legendary
   gates:
     - { metric: peakDayGroups, min: 8 }
     - { metric: activeDays, min: 100 }
 - id: polaris
   kind: achievement
-  name: 北辰不落
-  description: 活跃满 300 天，提交覆盖 24 个时段。
-  clue: 点亮三百个日格，再走遍钟面每一小时。
+  name: 全时段出没
+  description: 活跃满 300 天，提交覆盖 24 个小时段。
+  quip: 想挑个你没提交过的钟点？没了。
+  clue: 活跃满 300 天，全年提交凑齐 24 个小时段。
   rarity: legendary
   gates:
     - { metric: distinctHours, min: 24 }
     - { metric: activeDays, min: 300 }
 - id: forge
   kind: achievement
-  name: 星核熔炉
-  description: 提交满 5,000 次，其中合并提交满 500 次。
-  clue: 五千次锻打，五百次让分支相遇。
+  name: 五千次提交
+  description: 提交满 5,000 次，含至少 500 次合并提交。
+  quip: 五千次提交，进度条都得加长。
+  clue: 提交满 5,000 次，其中合并提交满 500 次，别数成合并 PR。
   rarity: legendary
   gates:
     - { metric: mergeCommits, min: 500 }
     - { metric: commits, min: 5000 }
 - id: margin-notes
   kind: achievement
-  name: 行间星图
-  description: 审查满 200 个 PR，留下至少 100 条行评。
-  clue: 看过两百份提案，把一百条批注留在行间。
+  name: 审查放大镜
+  description: 参与审查满 200 个 PR，行内评论满 100 条。
+  quip: 这哪是看一眼，你连行号都照顾到了。
+  clue: 审查 200 个不同的 PR，并写满 100 条行内评论。
   rarity: legendary
   gates:
     - { metric: reviewedPulls, min: 200 }

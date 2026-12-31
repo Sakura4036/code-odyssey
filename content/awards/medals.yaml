@@ -1,287 +1,319 @@
 - id: badge-02
   kind: achievement
-  name: 小满
-  description: 累计提交达到 10 次。
-  clue: 把提交次数写成两位数。
+  name: 十指热身
+  description: 提交满 10 次。
+  quip: 十根手指，平均一根交一份。
+  clue: 把提交数攒到 10 次。
   rarity: common
   gates:
     - metric: commits
       min: 10
 - id: badge-03
   kind: achievement
-  name: 百步穿林
-  description: 一年里留下了至少 100 次提交。
-  clue: 再走几步就到三位数。
+  name: 百次提交
+  description: 提交满 100 次。
+  quip: 前 99 次算彩排，这次拍照。
+  clue: 今年累计提交 100 次。
   rarity: rare
   gates:
     - metric: commits
       min: 100
 - id: badge-04
   kind: achievement
-  name: 千帆过境
-  description: 今年的提交次数迈过了千次刻度。
-  clue: 把提交计数器推到四位数。
+  name: 千次提交
+  description: 提交满 1,000 次。
+  quip: 点开你的提交记录，建议先找把椅子。
+  clue: 提交数到四位数就解锁。
   rarity: epic
   gates:
     - metric: commits
       min: 1000
 - id: badge-05
   kind: achievement
-  name: 一周七色
-  description: 至少有 7 天留下了贡献。
-  clue: 点亮七个日格，不要求相连。
+  name: 七天露脸
+  description: 有贡献的日子满 7 天。
+  quip: 凑够一周了，哪天出场你说了算。
+  clue: 攒够 7 个活跃日，不用连续。
   rarity: common
   gates:
     - metric: activeDays
       min: 7
 - id: badge-06
   kind: achievement
-  name: 百日印章
-  description: 至少有 100 天留下了贡献。
-  clue: 把活跃日攒到三位数。
+  name: 百日老熟人
+  description: 活跃满 100 天。
+  quip: 来这么多次，谁还敢叫你访客？
+  clue: 今年累计活跃 100 天。
   rarity: rare
   gates:
     - metric: activeDays
       min: 100
 - id: badge-07
   kind: achievement
-  name: 常青树
-  description: 一整年里至少有 300 天留下了贡献。
-  clue: 尝试点亮三百个日格。
+  name: 活跃三百天
+  description: 活跃满 300 天。
+  quip: 年报里找你？挑个日子，胜算挺大。
+  clue: 一年里有 300 天留下贡献。
   rarity: legendary
   gates:
     - metric: activeDays
       min: 300
 - id: badge-08
   kind: achievement
-  name: 三连音
+  name: 三连击
   description: 连续 3 天都有贡献。
-  clue: 让三个相邻的日格亮起来。
+  quip: 第一天是巧合，第三天就该给奖了。
+  clue: 连续 3 天，每天贡献至少一次。
   rarity: common
   gates:
     - metric: streak
       min: 3
 - id: badge-09
   kind: achievement
-  name: 两周不断线
-  description: 连续至少 14 天都有贡献。
-  clue: 把两整周的日格连起来。
+  name: 两周连击
+  description: 连续 14 天都有贡献。
+  quip: 这两周的日历，一格都没跑掉。
+  clue: 连续 14 天都有贡献，周末也算。
   rarity: rare
   gates:
     - metric: streak
       min: 14
 - id: badge-10
   kind: achievement
-  name: 四季来信
-  description: 每个月都留下了贡献。
-  clue: 让十二个月都收到你的消息。
+  name: 月月有我
+  description: 12 个月都有贡献。
+  quip: 年度最佳全勤？按月算，满分。
+  clue: 一年 12 个月，每个月都要有贡献。
   rarity: epic
   gates:
     - metric: activeMonths
       min: 12
 - id: badge-11
   kind: achievement
-  name: 一日十响
-  description: 同一天至少提交了 10 次。
-  clue: 看一天能否凑出两位数的提交。
+  name: 单日十连发
+  description: 一天提交满 10 次。
+  quip: 一天就把提交数打到两位数。
+  clue: 在同一天提交至少 10 次。
   rarity: rare
   gates:
     - metric: peakDayCommits
       min: 10
 - id: badge-12
   kind: achievement
-  name: 趁早
-  description: 早上 5 点到 9 点前，累计提交至少 5 次。
-  clue: 在清晨留下五次提交。
+  name: 早起抢跑
+  description: 早上 5 点到 9 点前提交满 5 次。
+  quip: 早餐还没上桌，代码先到了。
+  clue: 累计 5 次在 05:00 至 08:59 提交。
   rarity: common
   gates:
     - metric: morningCommits
       min: 5
 - id: badge-13
   kind: achievement
-  name: 星光笔记
-  description: 至少 10 个凌晨留下了提交。
-  clue: 数数零点到五点前亮过的日格。
+  name: 夜猫出没
+  description: 至少 10 个凌晨有提交。
+  quip: 夜猫子群里，你算老面孔了。
+  clue: 在 10 个不同日期的 0 点到 5 点前提交。
   rarity: rare
   gates:
     - metric: nightDays
       min: 10
 - id: badge-14
   kind: achievement
-  name: 周末小径
-  description: 至少有 12 个周六或周日留下了提交。
-  clue: 周末的日格攒满一打。
+  name: 周末彩蛋
+  description: 有提交的周六或周日满 12 天。
+  quip: 有人周末打排位，你解锁了勋章。
+  clue: 周六周日分开算，攒够 12 个提交日。
   rarity: rare
   gates:
     - metric: weekendDays
       min: 12
 - id: badge-15
   kind: achievement
-  name: 走遍钟盘
-  description: 提交时间覆盖一天中的 24 个小时段。
-  clue: 把钟盘按小时分成二十四格。
+  name: 钟表全亮
+  description: 提交覆盖全部 24 个小时段。
+  quip: 把全年的提交叠起来，钟上找不到空档。
+  clue: 按小时看全年提交，凑齐 24 个时段。
   rarity: epic
   gates:
     - metric: distinctHours
       min: 24
 - id: badge-16
   kind: achievement
-  name: 双城记
-  description: 在至少两个仓库留下了足迹。
-  clue: 再去一个仓库留下足迹。
+  name: 双仓出道
+  description: 参与了至少 2 个仓库。
+  quip: 一个仓库已经装不下你了。
+  clue: 在 2 个仓库贡献或参与审查。
   rarity: common
   gates:
     - metric: repositories
       min: 2
 - id: badge-17
   kind: achievement
-  name: 群岛航线
-  description: 至少 5 个仓库有你的提交。
-  clue: 寻找五座有提交的小岛。
+  name: 五仓通勤
+  description: 在至少 5 个仓库提交过。
+  quip: 切换仓库的快捷键，闭眼都能按。
+  clue: 让 5 个仓库都有你的提交。
   rarity: rare
   gates:
     - metric: commitRepos
       min: 5
 - id: badge-18
   kind: achievement
-  name: 远航图
-  description: 至少 20 个仓库留下了你的足迹。
-  clue: 让参与的仓库数达到二十。
+  name: 仓库大户
+  description: 参与了至少 20 个仓库。
+  quip: 仓库多到可以开个批发市场。
+  clue: 在 20 个仓库贡献或参与审查。
   rarity: legendary
   gates:
     - metric: repositories
       min: 20
 - id: badge-19
   kind: achievement
-  name: 一日三站
-  description: 曾在同一天向至少 3 个仓库提交。
-  clue: 在同一个日格里串起三个仓库。
+  name: 一日三仓
+  description: 同一天在至少 3 个仓库提交。
+  quip: 那天你连赶三场，提交记录都能作证。
+  clue: 一天内向 3 个不同仓库提交。
   rarity: rare
   gates:
     - metric: maxDailyRepos
       min: 3
 - id: badge-20
   kind: achievement
-  name: 调色板
-  description: 有提交的仓库出现了至少 3 种可确认的主语言。
-  clue: 收集三种不同的仓库主语言。
+  name: 三语同框
+  description: 提交涉及 3 种以上仓库主语言。
+  quip: 在这几个项目里，光打招呼就有好几种写法。
+  clue: 提交过的仓库要有至少 3 种已知主语言。
   rarity: rare
   gates:
     - metric: languages
       min: 3
 - id: badge-21
   kind: achievement
-  name: 七色光谱
-  description: 提交对应的已知仓库主语言达到 7 种。
-  clue: 看看主语言能否凑齐彩虹的颜色数。
+  name: 七语套餐
+  description: 提交涉及 7 种以上仓库主语言。
+  quip: 按仓库主语言排个班，一周都不重样。
+  clue: 提交过的仓库要有至少 7 种已知主语言。
   rarity: epic
   gates:
     - metric: languages
       min: 7
 - id: badge-22
   kind: achievement
-  name: 添砖
-  description: 累计新增至少 100 行。
-  clue: 让新增行数进入三位数。
+  name: 百行起步
+  description: 累计新增满 100 行。
+  quip: 一百个加号，排好队给你鼓掌。
+  clue: 非合并提交累计新增 100 行。
   rarity: common
   gates:
     - metric: additions
       min: 100
 - id: badge-23
   kind: achievement
-  name: 橡皮擦
-  description: 累计删除至少 1000 行。
-  clue: 让删除行数进入四位数。
+  name: 千行大扫除
+  description: 累计删除满 1,000 行。
+  quip: 退格键申请参加庆功宴。
+  clue: 非合并提交累计删除 1,000 行。
   rarity: rare
   gates:
     - metric: deletions
       min: 1000
 - id: badge-24
   kind: achievement
-  name: 十万行足迹
-  description: 新增和删除合计至少 100000 行。
-  clue: 把增删两栏加在一起，看看有没有六位数。
+  name: 十万行大手笔
+  description: 增删合计满 10 万行。
+  quip: 要是按行鼓掌，手都得换班。
+  clue: 非合并提交的新增和删除加起来达到 10 万行。
   rarity: epic
   gates:
     - metric: changes
       min: 100000
 - id: badge-25
   kind: achievement
-  name: 发出邀请
-  description: 今年发起了至少一个 PR。
-  clue: 向仓库发起第一个 PR。
+  name: 首个 PR
+  description: 今年发起了第一个 PR。
+  quip: 想法在这儿，改动也在这儿。请过目。
+  clue: 今年发起一个 PR。
   rarity: common
   gates:
     - metric: pulls
       min: 1
 - id: badge-26
   kind: achievement
-  name: 十次汇流
-  description: 今年发起的 PR 中，至少 10 个已合并。
-  clue: 让十个自己发起的 PR 汇入目标分支。
+  name: 十次入选
+  description: 自己发的 PR 已合并至少 10 个。
+  quip: 十个 PR 凑一桌，主角都是你。
+  clue: 今年发起的 PR 里，至少 10 个已合并。
   rarity: rare
   gates:
     - metric: merged
       min: 10
 - id: badge-27
   kind: achievement
-  name: 另一双眼睛
-  description: 参与审查了至少一个他人发起的 PR。
-  clue: 在他人的 PR 留下审查或行评。
+  name: 审查初体验
+  description: 参与审查了至少 1 个 PR。
+  quip: 请你看一眼，这一眼就值一枚勋章。
+  clue: 对别人的 PR 提交审查或行内评论。
   rarity: common
   gates:
     - metric: reviewedPulls
       min: 1
 - id: badge-28
   kind: achievement
-  name: 圆桌常客
-  description: 参与审查了至少 12 个不同的 PR。
-  clue: 在一打不同的 PR 上留下审查足迹。
+  name: 审查常客
+  description: 参与审查满 12 个 PR。
+  quip: 审过的 PR 已经够一打了。
+  clue: 参与审查 12 个不同的 PR。
   rarity: rare
   gates:
     - metric: reviewedPulls
       min: 12
 - id: badge-29
   kind: achievement
-  name: 百次落笔
-  description: 提交了至少 100 次正式审查。
-  clue: 累计一百次可核实的正式审查。
+  name: 百次审查
+  description: 正式审查满 100 次。
+  quip: 这双眼睛值得单独写进年报。
+  clue: 累计提交 100 次正式审查，行内评论另算。
   rarity: epic
   gates:
     - metric: reviews
       min: 100
 - id: badge-30
   kind: achievement
-  name: 行间批注
-  description: 在他人的 PR 上留下了至少 20 条行评。
-  clue: 把写在代码行旁的评论攒到二十条。
+  name: 逐行开麦
+  description: 行内评论满 20 条。
+  quip: 你发的弹幕，自带行号。
+  clue: 在别人的 PR 里写满 20 条行内评论。
   rarity: rare
   gates:
     - metric: comments
       min: 20
 - id: badge-31
   kind: achievement
-  name: 修补匠
-  description: 至少 30 条提交标题提到了修复。
-  clue: 数数带有修复标记的标题。
+  name: 修复专场
+  description: 按标题归类，修复类提交满 30 次。
+  quip: Bug 有个群，你是群里的头号话题。
+  clue: 按提交标题统计，修复类达到 30 次。
   rarity: rare
   gates:
     - metric: fixCommits
       min: 30
 - id: badge-32
   kind: achievement
-  name: 说明书
-  description: 至少 10 条提交标题标记为文档类。
-  clue: 让文档类标题达到两位数。
+  name: 文档救场
+  description: 按标题归类，文档类提交满 10 次。
+  quip: 下一位翻文档的，记得给你敬杯茶。
+  clue: 按提交标题统计，文档类达到 10 次。
   rarity: rare
   gates:
     - metric: docsCommits
       min: 10
 - id: badge-33
   kind: achievement
-  name: 试验台
-  description: 至少 10 条提交标题标记为测试类。
-  clue: 让测试类标题达到两位数。
+  name: 测试护体
+  description: 按标题归类，测试类提交满 10 次。
+  quip: 口说无凭？请看测试。
+  clue: 按提交标题统计，测试类达到 10 次。
   rarity: rare
   gates:
     - metric: testCommits
@@ -289,8 +321,9 @@
 - id: badge-34
   kind: achievement
   name: 只添不减
-  description: 至少 10 次提交，已核实的全年删除行数为零。
-  clue: 留意增删两栏中安静的那一栏。
+  description: 提交满 10 次，非合并提交零删除。
+  quip: 删了几行？这题交白卷也能得满分。
+  clue: 提交够两位数，再看看非合并提交的删除栏。
   rarity: hidden
   gates:
     - metric: zeroDeletions
@@ -299,18 +332,20 @@
       min: 10
 - id: badge-35
   kind: achievement
-  name: 二进制里程碑
-  description: 累计完成至少 1024 次提交。
-  clue: 一个熟悉的二进制刻度。
+  name: 程序员整数
+  description: 提交满 1,024 次。
+  quip: 普通人凑一千，程序员还得再加二十四。
+  clue: 过了千次提交，再往前数 24 次。
   rarity: hidden
   gates:
     - metric: commits
       min: 1024
 - id: badge-36
   kind: achievement
-  name: 昼夜交接
-  description: 至少 20 个清晨和 20 个凌晨各有提交。
-  clue: 在天亮前后各攒下一叠日历。
+  name: 早晚通吃
+  description: 清晨和凌晨有提交的日子各满 20 天。
+  quip: 早起的鸟和夜猫子都认识你。
+  clue: 0 点到 5 点前、5 点到 9 点前，各看有多少天提交过。
   rarity: hidden
   gates:
     - metric: morningDays

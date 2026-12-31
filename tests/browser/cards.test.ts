@@ -63,7 +63,7 @@ async function visit(page: Page, report: Report) {
   if (report.hidden.length) await page.locator('#magic').click()
   for (const title of report.hidden) {
     assert.equal(await page.locator('#discovery h3').textContent(), title.name)
-    await page.getByRole('button', { name: '收进星空' }).click()
+    await page.getByRole('button', { name: /^收下/ }).click()
   }
   await captureText(page)
   await page.locator('#homeward').click()
@@ -115,7 +115,7 @@ function checkLayout(image: Decoded, report: Report, title: Title, nickname: str
   const { ink, width, height } = image
   const lines = ink.map(row => row.text)
   const text = lines.join('').replace(/\s+/g, '')
-  for (const expected of [String(report.facts.year), title.name, title.quip, nickname]) {
+  for (const expected of [String(report.facts.year), title.name, title.quip, title.description, nickname]) {
     assert.ok(text.includes(expected.replace(/\s+/g, '')), JSON.stringify({ expected, lines }))
   }
   assert.doesNotMatch(text, /undefined|null|□|�|odyssey-fiction|https?:/)

@@ -10,12 +10,12 @@ export const version: string = createRequire(import.meta.url)('../../package.jso
 
 export function createReport(facts: Facts, session: Session) {
   const account = session.accounts.find(a => a.platform === 'github') ?? session.accounts[0]
-  const { primary, traits, radar } = personality(facts)
+  const { primary, traits, radar, radarDetails, nightHabit } = personality(facts)
   const { achievements, representative, hidden } = awards(facts)
   const { stories, reserve } = selectStories(facts, session, primary.id)
   return {
     version, nickname: account.login, facts: facts.display, rulesVersion: content.version,
-    stories, reserve, primary, traits, radar, achievements, representative, hidden, decor: content.decor,
+    stories, reserve, primary, traits, radar, radarDetails, nightHabit, achievements, representative, hidden, decor: content.decor,
   }
 }
 

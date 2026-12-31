@@ -14,7 +14,7 @@ function point(i: number, radius: number) {
   return [141 + Math.sin(angle) * radius, 121 - Math.cos(angle) * radius]
 }
 
-export function radar({ radar: scores, facts }: Report) {
+export function radar({ radar: scores, radarDetails, nightHabit }: Report) {
   const root = el('div', 'habit-chart')
   root.dataset.local = ''
   const tip = el('div', 'habit-tip')
@@ -42,22 +42,15 @@ export function radar({ radar: scores, facts }: Report) {
     }
   }
   chart.append(marks)
-  const night = facts.hours.slice(0, 5).reduce((sum, n) => sum + n, 0)
-  const most = Math.max(0, ...facts.repositories.map(row => row.commits ?? 0))
-  const details = [
-    facts.activeDays === undefined ? '' : `活跃 ${facts.activeDays} 天`,
-    facts.streak === undefined ? '' : `最长连续 ${facts.streak} 天`,
-    `走过 ${facts.repositories.length} 个仓库`,
-    [facts.pulls === undefined ? '' : `发起 ${facts.pulls} 个 PR`,
-      facts.reviewedPulls === undefined ? '' : `参与审查 ${facts.reviewedPulls} 个 PR`].filter(Boolean).join('，'),
-    `单仓最多 ${most} 次提交`, `凌晨 0–5 点提交 ${night} 次`,
-  ]
+  const tiers = { rare: '稀有', epic: '史诗', legendary: '传说' }
   axes.forEach((label, i) => {
     const p = points[i]
     const [x, y] = point(i, 105)
     const value = scores[i] ?? '—'
-    const hint = p ? details[i] || label + ' ' + value : label + '暂无数据'
-    const axis = svg('g', { 'data-axis': i, tabindex: 0, role: 'img', 'aria-label': label + ' ' + value + '，' + hint })
+    const night = i === 5 ? nightHabit : undefined
+    const tier = night?.quality ? ' · ' + tiers[night.quality] : ''
+    const hint = p ? [label + ' ' + value + ' 分' + tier, ...radarDetails[i]].join('\n') : label + '暂无数据'
+    const axis = svg('g', { 'data-axis': i, tabindex: 0, role: 'img', 'aria-label': hint })
     if (p) axis.append(svg('circle', { cx: p[0], cy: p[1], r: 3.7, fill: '#ffe6a6', stroke: '#865040' }))
     const text = svg('text', { x, y: y + 5, 'text-anchor': 'middle' })
     const number = svg('tspan', {})

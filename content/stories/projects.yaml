@@ -4,9 +4,9 @@
   min: 4
   affinity: ranger
   variants:
-    - '把提交和协作都算上，你在 {count} 个仓库留下了足迹。'
-    - '你的年度项目地图上，标着 {count} 个仓库。'
-    - '沿着项目记录走一圈，会经过 {count} 个仓库。'
+    - '你参与了 {count} 个仓库。下次点名，建议按仓库排队。'
+    - '你参与了 {count} 个仓库。好家伙，哪儿都有你。'
+    - '今年你参与了 {count} 个仓库。开个仓库列表，跟翻通讯录似的。'
 
 - id: many-languages
   group: languages
@@ -14,17 +14,17 @@
   min: 3
   affinity: polyglot
   variants:
-    - '按仓库主语言看，你的提交连起了 {count} 种语言。'
-    - '给提交按仓库主语言贴标签，认出了 {count} 种。'
-    - '顺着提交找回仓库，能确认 {count} 种主语言。'
+    - '你提交过的仓库有 {count} 种已知主语言。切个目录就有机会换种语法。'
+    - '按仓库主语言算，你的提交涉及 {count} 种。编辑器得多备几套高亮。'
+    - '你有提交的仓库里，能认出 {count} 种主语言。好一桌拼盘。'
 
 - id: two-platforms
   group: platforms
   weight: 4
   variants:
-    - 'GitHub 和 Gitee 两边，都有你的活动记录。'
-    - '翻开 GitHub，再翻开 Gitee，两边都能找到你的足迹。'
-    - '这一年的项目地图上，GitHub 和 Gitee 都亮了。'
+    - 'GitHub 和 Gitee 都有你的记录。换个平台，主角没换。'
+    - '打开 GitHub 是你，换到 Gitee 还是你。'
+    - 'GitHub 和 Gitee 都有你参与。两边都得给你留个座。'
 
 - id: project-day
   group: peak
@@ -32,18 +32,18 @@
   min: 3
   affinity: ranger
   variants:
-    - '{date}，你的提交出现在 {count} 个仓库里。'
-    - '只看 {date} 一天，就能在 {count} 个仓库找到你的提交。'
-    - '把 {date} 的提交按仓库归档，能分出 {count} 组。'
+    - '{date}，你一天跑了 {count} 个仓库提交代码。赶场都没你忙。'
+    - '{date}，{count} 个仓库都有你的提交。切窗口也算手速。'
+    - '{date}，你在 {count} 个仓库提交过。这手速，切窗口都得用快捷键吧？'
 
 - id: mirror-count
   group: shared
   weight: 5
   min: 1
   variants:
-    - '有 {count} 次提交出现在不止一个仓库，全年各算一次。'
-    - '{count} 次提交有多个仓库来源，按提交号只记一份。'
-    - '在不同仓库里相遇的同一笔提交，有 {count} 笔。'
+    - '有 {count} 次提交出现在多个仓库。一份活，好几处风光。'
+    - '{count} 次提交在不止一个仓库出现。你的代码还会巡演。'
+    - '有 {count} 次提交被好几个仓库收录。签名写一遍就够了。'
 
 - id: project-anchor
   group: focus
@@ -51,6 +51,6 @@
   min: 10
   affinity: scholar
   variants:
-    - '{repo} 收到了你的 {count} 次提交。'
-    - '翻到 {repo} 这一页，能数出 {count} 次提交。'
-    - '给 {repo} 单开一本日志，能记下你 {count} 次提交。'
+    - '你在 {repo} 提交了 {count} 次。这熟悉程度，进门都不用问路。'
+    - '光在 {repo}，你就提交了 {count} 次。常客请走这边。'
+    - '{repo} 里有你 {count} 次提交。这个仓库该给你配把钥匙。'

@@ -1,6 +1,6 @@
 import { metricKeys } from './metric-keys.js'
 import { storyKeys } from './story-keys.js'
-import { rarities, type Condition } from './types.js'
+import { chapterKeys, rarities, type Condition } from './types.js'
 
 function invalid(path: string, reason: string): never {
   throw new Error(path + ' ' + reason)
@@ -73,6 +73,11 @@ function stricter(low: Map<string, Condition>, high: Map<string, Condition>, pat
   if (!changed) invalid(path, '升级条件没有变化')
 }
 
+export function validateChapters(value: unknown, path: string) {
+  const rows = fields(value, path, [...chapterKeys])
+  for (const key of chapterKeys) text(rows[key], path + '.' + key)
+}
+
 export function validateDecor(value: unknown, path: string) {
   const qualities = ['rare', 'epic', 'legendary', 'hidden']
   const rows = fields(value, path, qualities)
@@ -83,6 +88,14 @@ export function validateDecor(value: unknown, path: string) {
     choice(row.trim, key + '.trim', ['silver', 'violet', 'gold', 'aurora'])
     choice(row.decoration, key + '.decoration', ['star', 'crystal', 'crown', 'comet'])
   }
+}
+
+function template(value: unknown, path: string, allowed: readonly string[]) {
+  const literal = text(value, path).replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g, (_, name) => {
+    choice(name, path, allowed)
+    return ''
+  })
+  if (/[{}]/.test(literal)) invalid(path, '占位符格式有误')
 }
 
 function story(value: unknown, path: string, ids: Map<string, string>) {
@@ -101,12 +114,7 @@ function story(value: unknown, path: string, ids: Map<string, string>) {
     invalid(path + '.variants', '需要三至八条不同文案')
   }
   for (const [i, value] of row.variants.entries()) {
-    const key = path + '.variants[' + i + ']'
-    const literal = text(value, key).replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g, (_, name) => {
-      choice(name, key, allowed)
-      return ''
-    })
-    if (/[{}]/.test(literal)) invalid(key, '占位符格式有误')
+    template(value, path + '.variants[' + i + ']', allowed)
   }
   return id
 }
@@ -120,12 +128,16 @@ export function validateRule(section: string, value: unknown, path: string, ids:
     const row = fields(value, path, ['id', 'name', 'description', 'gates', 'quip', ...extra])
     id = text(row.id, path + '.id')
     text(row.name, path + '.name')
-    text(row.description, path + '.description')
     const gates = conditions(row.gates, path + '.gates')
+    if (persona || row.kind === 'hidden') template(row.description, path + '.description', [...gates.keys()])
+    else text(row.description, path + '.description')
     if (persona) {
       const tiers = fields(row.tiers, path + '.tiers', ['epic', 'legendary'])
       const epic = conditions(tiers.epic, path + '.tiers.epic')
       const legendary = conditions(tiers.legendary, path + '.tiers.legendary')
+      if (id === 'night-watch' && !legendary.get('nightRatio')?.min) {
+        invalid(path + '.tiers.legendary', '夜行评分需要大于零的 nightRatio 下限')
+      }
       stricter(epic, legendary, path + '.tiers.legendary')
       const baseline = new Map<string, Condition>()
       for (const [key, threshold] of epic) baseline.set(key, gates.get(key) ?? { metric: threshold.metric })

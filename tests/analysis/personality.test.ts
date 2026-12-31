@@ -31,11 +31,38 @@ test('one midnight observation cannot establish a habit, repeated nights can', (
   const many = personality(analyze([source(40)], session))
   assert.equal(single.primary.id, 'voyager')
   assert.equal(single.traits.length, 1)
-  assert.equal(many.primary.name, '暗夜守望者')
+  assert.equal(many.primary.name, '凌晨扛把子')
+  assert.match(many.primary.description, /40 个凌晨.*100%/)
   assert.ok(many.traits.length >= 3 && many.traits.length <= 5)
   assert.ok(many.scores.every(s => s.score >= 0 && s.score <= 100))
   assert.ok(many.radar[5]! > single.radar[5]!)
   assert.equal(many.radar.length, 6)
+})
+
+test('夜行同时按凌晨天数与占比定级，达到两项门槛才升传说', () => {
+  function run(nights: number, total: number, days = nights) {
+    const repo = source(total, 12)
+    repo.commits!.forEach((c, i) => {
+      c.authoredAt = new Date(Date.UTC(2026, 0, i % days + 1, i < nights ? 4 : 5)).toISOString()
+    })
+    return personality(analyze([repo], session))
+  }
+  assert.equal(run(8, 160).nightHabit?.quality, 'rare')
+  assert.equal(run(24, 240).nightHabit?.quality, 'epic')
+  const threshold = run(60, 300)
+  assert.equal(threshold.nightHabit?.quality, 'legendary')
+  assert.equal(threshold.radar[5], 95)
+  assert.equal(run(60, 301).nightHabit?.quality, 'epic')
+  assert.equal(run(60, 300, 59).nightHabit?.quality, 'epic')
+  const burst = run(300, 300, 1)
+  assert.equal(burst.nightHabit?.quality, undefined)
+  assert.equal(burst.radar[5], 5)
+  assert.equal(run(200, 800).radar[5], 100)
+  assert.ok(run(60, 600).radar[5]! < threshold.radar[5]!)
+  const partial = personality(analyze([source(60), { ...source(0, 2, '2'), commits: undefined }], session))
+  assert.equal(partial.radar[5], null)
+  assert.equal(partial.nightHabit, undefined)
+  assert.equal(personality(analyze([source(60, 5)], session)).radar[5], 0)
 })
 
 test('same primary upgrades by absolute gates only, not by score', () => {
@@ -62,10 +89,11 @@ test('pure collaboration can be selected by PR or line review; unavailable signa
   const sample = { ...base, reviews: undefined, comments: [...events, ...events] }
   const unknown = personality(analyze([sample], session))
   const verified = personality(analyze([{ ...sample, reviews: [] }], session))
-  assert.equal(unknown.primary.name, '合并守门人')
+  assert.equal(unknown.primary.name, '审码神探')
   assert.equal(unknown.radar[0], 0)
   assert.equal(unknown.radar[5], null)
-  assert.ok(unknown.radar[3]! > verified.radar[3]!)
+  assert.equal(unknown.radar[3], verified.radar[3])
+  assert.ok(verified.radar[3]! > 0)
   assert.equal(unknown.scores[0].evidence[0].value, 10)
   const pull = { ...events[0], authorId: '1', createdAt: events[0].at, state: 'open' as const }
   const proposed = personality(analyze([{ ...base, pulls: [pull], commits: undefined }], session))
@@ -100,7 +128,7 @@ test('repeated daytime activity across distinct projects can select the ranger',
     return repo
   })
   const result = personality(analyze(sources, session))
-  assert.equal(result.primary.name, '全栈游侠')
+  assert.equal(result.primary.name, '仓库分身王')
   assert.equal(result.primary.quality, 'epic')
 })
 

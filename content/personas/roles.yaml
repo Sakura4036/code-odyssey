@@ -1,151 +1,151 @@
 - id: voyager
-  name: 星图旅人
-  description: 用今年的贡献点亮了星图。
-  quip: 写下这一笔，星图就有了起点。
+  name: 低调大佬
+  description: 今年贡献度达到 {contributions}
+  quip: 我只想低调路过，年报非给我立传。
   gates: [{ metric: contributions, min: 1 }]
   tiers:
     epic: [{ metric: contributions, min: 100 }]
     legendary: [{ metric: contributions, min: 500 }]
 - id: night-watch
-  name: 暗夜守望者
-  description: 一次次在零点到清晨五点前提交。
-  quip: 天还黑着，分支已经醒了。
-  gates: [{ metric: nightDays, min: 8 }, { metric: nightRatio, min: 0.3 }]
+  name: 凌晨扛把子
+  description: '{nightDays} 个凌晨有提交，凌晨提交占 {nightRatio}'
+  quip: 凌晨这条街，路灯都喊我大佬。
+  gates: [{ metric: nightDays, min: 8 }, { metric: nightRatio, min: 0.05 }]
   tiers:
-    epic: [{ metric: nightDays, min: 24 }]
-    legendary: [{ metric: nightDays, min: 60 }]
+    epic: [{ metric: nightDays, min: 24 }, { metric: nightRatio, min: 0.1 }]
+    legendary: [{ metric: nightDays, min: 60 }, { metric: nightRatio, min: 0.2 }]
 - id: ranger
-  name: 全栈游侠
-  description: 在多个项目间穿梭，同一天也会切换仓库。
-  quip: 这一站刚提交，下一站就到了。
+  name: 仓库分身王
+  description: 在 {commitRepos} 个仓库提交过，单日最多 {maxDailyRepos} 个
+  quip: 各仓库排好队，今天都能见到我。
   gates: [{ metric: commitRepos, min: 3 }, { metric: maxDailyRepos, min: 2 }, { metric: commits, min: 8 }]
   tiers:
     epic: [{ metric: commitRepos, min: 6 }, { metric: maxDailyRepos, min: 3 }]
     legendary: [{ metric: commitRepos, min: 12 }, { metric: maxDailyRepos, min: 5 }]
 - id: gatekeeper
-  name: 合并守门人
-  description: 在别人的 PR 里留下了审查或行评。
-  quip: 多一双眼睛，多一份安心。
+  name: 审码神探
+  description: 参与审查了 {reviewedPulls} 个 PR
+  quip: 就改了一行？巧了，我专看那一行。
   gates: [{ metric: reviewedPulls, min: 1 }]
   tiers:
     epic: [{ metric: reviewedPulls, min: 20 }]
     legendary: [{ metric: reviewedPulls, min: 80 }]
 - id: messenger
-  name: 提案信使
-  description: 把自己的改动整理成 PR。
-  quip: 请查收，一份改动等你过目。
+  name: PR 投稿达人
+  description: 发起了 {pulls} 个 PR
+  quip: 想法就一句话。代码我附上了。
   gates: [{ metric: pulls, min: 1 }]
   tiers:
     epic: [{ metric: pulls, min: 20 }]
     legendary: [{ metric: pulls, min: 80 }]
 - id: annotator
-  name: 行间批注家
-  description: 在代码行旁写下了多条评论。
-  quip: 小小的行号，装得下长长的讨论。
+  name: 代码弹幕王
+  description: 参与审查了 {reviewedPulls} 个 PR，写了 {comments} 条行内评论
+  quip: 我的评论按行发，代码自带弹幕。
   gates: [{ metric: comments, min: 12 }, { metric: reviewedPulls, min: 3 }]
   tiers:
     epic: [{ metric: comments, min: 40 }]
     legendary: [{ metric: comments, min: 160 }]
 - id: captain
-  name: 并流船长
-  description: 多份亲手发起的 PR 已经合并。
-  quip: 支流入海，改动归队。
+  name: PR 合并大户
+  description: 自己发的 PR 里有 {merged} 个已合并
+  quip: 我的代码进去了，我还在门口谦虚。
   gates: [{ metric: merged, min: 6 }]
   tiers:
     epic: [{ metric: merged, min: 30 }]
     legendary: [{ metric: merged, min: 100 }]
 - id: archivist
-  name: 文档典藏师
-  description: 常在提交标题里标明文档更新。
-  quip: 给下一位路过的人留张地图。
+  name: 文档救星
+  description: 按标题归类，文档类提交 {docsCommits} 次
+  quip: 我把答案写进文档，连自己都救了。
   gates: [{ metric: docsCommits, min: 6 }]
   tiers:
     epic: [{ metric: docsCommits, min: 25 }]
     legendary: [{ metric: docsCommits, min: 80 }]
 - id: builder
-  name: 功能筑造师
-  description: 多次用提交标题宣告新功能。
-  quip: 图纸上又多了一间新房。
+  name: 新功能批发商
+  description: 按标题归类，新功能类提交 {featCommits} 次
+  quip: 需求还在排队，我先把代码写了。
   gates: [{ metric: featCommits, min: 8 }]
   tiers:
     epic: [{ metric: featCommits, min: 40 }]
     legendary: [{ metric: featCommits, min: 140 }]
 - id: healer
-  name: 故障修补匠
-  description: 修复是提交标题里的常客。
-  quip: 螺丝刀常备，补丁随行。
+  name: Bug 克星
+  description: 按标题归类，修复类提交 {fixCommits} 次
+  quip: Bug 先生，遗言想好了吗？
   gates: [{ metric: fixCommits, min: 8 }]
   tiers:
     epic: [{ metric: fixCommits, min: 40 }]
     legendary: [{ metric: fixCommits, min: 140 }]
 - id: refiner
-  name: 重构雕刻师
-  description: 多次在提交标题里标记重构。
-  quip: 这一刀，雕的是代码的形状。
+  name: 重构大师
+  description: 按标题归类，重构类提交 {refactorCommits} 次
+  quip: 祖传代码看懂了？不客气，我改的。
   gates: [{ metric: refactorCommits, min: 6 }]
   tiers:
     epic: [{ metric: refactorCommits, min: 25 }]
     legendary: [{ metric: refactorCommits, min: 80 }]
 - id: tester
-  name: 测试巡检员
-  description: 一次次为测试留下专门的提交标题。
-  quip: 先跑一遍，再走下一步。
+  name: 测试大魔王
+  description: 按标题归类，测试类提交 {testCommits} 次
+  quip: 别跟我说没问题，先过我的测试。
   gates: [{ metric: testCommits, min: 6 }]
   tiers:
     epic: [{ metric: testCommits, min: 25 }]
     legendary: [{ metric: testCommits, min: 80 }]
 - id: sunrise
-  name: 晨光领航员
-  description: 多次在早上五点到九点前提交。
-  quip: 早安，今天也有新的一行。
+  name: 早起提交王
+  description: 早上 5 点到 9 点前，有 {morningDays} 天提交过
+  quip: 闹钟刚上班，我的代码已经到了。
   gates: [{ metric: morningDays, min: 8 }]
   tiers:
     epic: [{ metric: morningDays, min: 24 }]
     legendary: [{ metric: morningDays, min: 60 }]
 - id: weekend
-  name: 周末漫游者
-  description: 好几个周末都留下了提交记录。
-  quip: 日历翻到周末，也会有新的坐标。
+  name: 周末大神
+  description: 周六和周日加起来，有 {weekendDays} 天提交过
+  quip: 周末开黑吗？我开的是编辑器。
   gates: [{ metric: weekendDays, min: 8 }]
   tiers:
     epic: [{ metric: weekendDays, min: 20 }]
     legendary: [{ metric: weekendDays, min: 45 }]
 - id: marathon
-  name: 长跑接力手
-  description: 至少连续一周每天都有贡献。
-  quip: 把昨天的接力棒交给今天。
+  name: 连击高手
+  description: 最长连续 {streak} 天都有贡献
+  quip: 打破我的纪录？行，我明天自己来。
   gates: [{ metric: streak, min: 7 }]
   tiers:
     epic: [{ metric: streak, min: 21 }]
     legendary: [{ metric: streak, min: 60 }]
 - id: scholar
-  name: 深井学者
-  description: 大部分提交都汇入了同一个仓库组。
-  quip: 一处坐标，也可以挖得很深。
+  name: 仓库原住民
+  description: '{commits} 次提交里，{focusRatio} 集中在同一个仓库'
+  quip: 别问我项目在哪。我家就住里面。
   gates: [{ metric: focusRatio, min: 0.85 }, { metric: commits, min: 30 }]
   tiers:
     epic: [{ metric: commits, min: 150 }, { metric: focusRatio, min: 0.9 }]
     legendary: [{ metric: commits, min: 500 }, { metric: focusRatio, min: 0.95 }]
 - id: sprinter
-  name: 短跑闪电
-  description: 一天之内留下过密集的提交。
-  quip: 今天这一格，亮得格外醒目。
+  name: 提交闪电侠
+  description: 单日最多提交了 {peakDayCommits} 次
+  quip: 手速太快，提交记录得开慢放。
   gates: [{ metric: peakDayCommits, min: 12 }]
   tiers:
     epic: [{ metric: peakDayCommits, min: 30 }]
     legendary: [{ metric: peakDayCommits, min: 70 }]
 - id: navigator
-  name: 四季航海家
-  description: 贡献足迹跨越了多个自然月。
-  quip: 风向变了，航海日志还在更新。
+  name: 月度常驻嘉宾
+  description: 有 {activeMonths} 个月留下了贡献
+  quip: 别再叫我特邀了，给我签个长约。
   gates: [{ metric: activeMonths, min: 8 }]
   tiers:
     epic: [{ metric: activeMonths, min: 10 }, { metric: activeDays, min: 40 }]
     legendary: [{ metric: activeMonths, min: 12 }, { metric: activeDays, min: 120 }]
 - id: polyglot
-  name: 多语译码师
-  description: 提交涉及多种已知仓库主语言。
-  quip: 不同的语言，在同一张地图上相遇。
+  name: 多语言玩家
+  description: 提交过的仓库里，已知主语言有 {languages} 种
+  quip: 问我用什么语言？得先看我在哪个目录。
   gates: [{ metric: languages, min: 3 }]
   tiers:
     epic: [{ metric: languages, min: 5 }]

@@ -4,16 +4,16 @@
 
 代码奇旅把你在 GitHub 和 Gitee 的记录做成一份像素风年报。可以只选一个平台，也可以合在一起看。采集时需要联网，生成后用浏览器打开一个 HTML 文件就能离线重看。
 
-![暗夜守望者的贡献日历。月光下的小船驶过灯塔，全年 421 次贡献点亮了 114 天。](docs/images/calendar.png)
+![凌晨扛把子的贡献日历。月光下的小船驶过灯塔，全年 421 次贡献点亮了 114 天。](docs/images/calendar.png)
 
 ## 在线体验
 
 点击任意角色卡，选「启航」开始旅程。三份示例都用虚构数据生成，无需安装或登录。
 
-| [暗夜守望者](https://sakura4036.github.io/code-odyssey/night.html) | [全栈游侠](https://sakura4036.github.io/code-odyssey/ranger.html) | [合并守门人](https://sakura4036.github.io/code-odyssey/guard.html) |
+| [凌晨扛把子](https://sakura4036.github.io/code-odyssey/night.html) | [仓库分身王](https://sakura4036.github.io/code-odyssey/ranger.html) | [审码神探](https://sakura4036.github.io/code-odyssey/guard.html) |
 | :---: | :---: | :---: |
-| [![暗夜守望者角色卡](docs/images/night.png)](https://sakura4036.github.io/code-odyssey/night.html) | [![全栈游侠角色卡](docs/images/ranger.png)](https://sakura4036.github.io/code-odyssey/ranger.html) | [![合并守门人角色卡](docs/images/guard.png)](https://sakura4036.github.io/code-odyssey/guard.html) |
-| 404 次提交，高峰在凌晨 4 点 | 12 个仓库，涵盖 7 种主要语言 | 提交了 32 次，贡献度怎么到了 99？ |
+| [![凌晨扛把子角色卡](docs/images/night.png)](https://sakura4036.github.io/code-odyssey/night.html) | [![仓库分身王角色卡](docs/images/ranger.png)](https://sakura4036.github.io/code-odyssey/ranger.html) | [![审码神探角色卡](docs/images/guard.png)](https://sakura4036.github.io/code-odyssey/guard.html) |
+| 404 次提交，高峰在凌晨 4 点 | 12 个仓库，8 种仓库主语言 | 提交了 32 次，贡献度怎么到了 99？ |
 
 用方向键、滚轮或滑动翻页。想先看结局？从目录跳到「年度人格」，在雪岭开宝箱。到了末页，可以展开年度汇总，也可以换称号、配色和画幅，下载自己的 PNG 角色卡。
 

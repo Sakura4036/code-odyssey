@@ -5,7 +5,7 @@ export const fontFamily = '"Fusion Pixel 12px Proportional SC", "Noto Sans SC"'
 export async function ensureFont(input: CardInput) {
   const text = [
     'CODE ODYSSEY —, 0123456789 / 代码奇旅 年度人格 隐藏称号 稀有史诗传说 活跃持久探索协作专注夜行',
-    input.nickname, input.title.name, input.title.quip, ...input.stats.map(s => s.label),
+    input.nickname, input.title.name, input.title.quip, input.title.description, ...input.stats.map(s => s.label),
     ...input.medals.flatMap(m => [m.name, m.description]),
   ].join(' ')
   const font = '400 36px ' + fontFamily

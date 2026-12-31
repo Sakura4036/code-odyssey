@@ -10,7 +10,7 @@ import { promisify } from 'node:util'
 import type { Report } from '../../src/report/model.js'
 import { profile } from '../fixtures/profiles/index.js'
 
-const examples = { night: '暗夜守望者', ranger: '全栈游侠', guard: '合并守门人' }
+const examples = { night: '凌晨扛把子', ranger: '仓库分身王', guard: '审码神探' }
 const hash = (html: string) => createHash('sha256').update(html).digest('hex')
 
 test('从隔离目录重建三份示例，核对虚构来源、代表事实和发布文件', async t => {

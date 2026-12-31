@@ -8,6 +8,11 @@ import { availableTitles, getUnlocks } from './unlock.js'
 
 const qualities = { rare: '稀有', epic: '史诗', legendary: '传说', hidden: '隐藏' }
 
+function caption(kind: 'quip' | 'reason', text: string) {
+  const phrases = text.split(/(?<=[，。！？、])/u).map(part => el('span', '', part))
+  return el('p', 'persona-' + kind, ...phrases)
+}
+
 function revealArt(id: string, name: string) {
   const art = portrait(id)
   art.setAttribute('role', 'img')
@@ -33,16 +38,18 @@ export const summit: Chapter = {
     const dialog = el('dialog')
     dialog.id = 'discovery'
     const rank = el('span')
-    const traits = button('人格特征 ›', () => {
-      dialog.setAttribute('aria-label', '人格特征')
-      dialog.replaceChildren(el('h3', '', '人格特征'),
-        ...report.traits.map(trait => el('p', '', trait)), button('返回雪岭', close, 'primary'))
+    let current = report.primary.description
+    const traits = button('看年度战绩 ›', () => {
+      const records = new Set([current, ...report.traits])
+      dialog.setAttribute('aria-label', '年度战绩')
+      dialog.replaceChildren(el('h3', '', '年度战绩'),
+        ...Array.from(records, trait => el('p', '', trait)), button('返回雪岭', close, 'primary'))
       dialog.showModal()
     }, 'see-traits')
     const title = el('h2')
     title.setAttribute('aria-live', 'polite')
-    const quip = el('p')
-    const identity = el('div', '', el('div', 'kicker', rank, traits), title, quip)
+    const captions = el('div')
+    const identity = el('div', '', el('div', 'kicker', rank, traits), title, captions)
     identity.id = 'identity'
     const sky = el('div')
     sky.id = 'constellation'
@@ -50,7 +57,7 @@ export const summit: Chapter = {
     sky.setAttribute('aria-label', '已收集的称号')
     const magic = button('开启宝箱', reveal, 'primary')
     magic.id = 'magic'
-    const home = button('归航看角色卡', () => navigation.go('dawn'))
+    const home = button('看角色卡', () => navigation.go('dawn'))
     home.id = 'homeward'
 
     function select(id: string) {
@@ -59,7 +66,8 @@ export const summit: Chapter = {
       state.selected = id
       rank.textContent = '年度人格　/　' + qualities[persona.quality]
       title.textContent = persona.name
-      quip.textContent = persona.quip
+      current = persona.description
+      captions.replaceChildren(caption('quip', persona.quip), caption('reason', current))
       for (const star of sky.querySelectorAll('button')) {
         star.setAttribute('aria-pressed', String(star.dataset.persona === id))
       }
@@ -110,10 +118,10 @@ export const summit: Chapter = {
       const reward = report.hidden[state.revealed++]
       const more = state.revealed < report.hidden.length
       updateCollection()
-      const collect = button('收进星空', () => confirm(false), 'primary')
+      const collect = button(more ? '收下，继续开' : '收下称号', () => confirm(false), 'primary')
       const wear = button('换上称号', () => confirm(true))
       const details = el('div', 'reward-details', el('h3', '', reward.name),
-        el('p', 'reward-quip', reward.quip), el('p', '', reward.description),
+        caption('quip', reward.quip), caption('reason', reward.description),
         el('div', 'hero-actions', collect, wear))
       if (more) details.append(button('稍后继续', close, 'reward-later'))
       const slide = el('div', 'reward-slide',

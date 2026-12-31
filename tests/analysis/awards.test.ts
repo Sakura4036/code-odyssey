@@ -39,6 +39,7 @@ test('sparse facts reveal no hidden rewards and show only earned representatives
   for (const badge of result.achievements.filter(a => a.rarity === 'hidden')) {
     assert.equal(badge.name, '???')
     assert.equal(badge.description, '')
+    assert.equal(badge.quip, undefined)
     assert.equal(badge.unlocked, false)
   }
   assert.doesNotMatch(JSON.stringify(result.achievements), /private|metric|gates/)
@@ -50,7 +51,7 @@ test('zero deletions requires complete stats, while confirmed lower bounds survi
   assert.ok(result.achievements.some(a => a.unlocked && a.name === '只添不减'))
   delete input.commits![0].stats
   const partial = awards(analyze([input], session))
-  assert.ok(partial.achievements.some(a => a.unlocked && a.name === '添砖'))
+  assert.ok(partial.achievements.some(a => a.unlocked && a.name === '百行起步'))
   assert.equal(partial.proofs['badge-34'], undefined)
   assert.ok(!JSON.stringify(partial).includes('只添不减'))
 })
@@ -79,8 +80,9 @@ test('verified line comments alone can unlock a collaboration title, duplicated 
   input.comments.push(...input.comments)
   const result = awards(analyze([input], session))
   assert.deepEqual(result.hidden.map(p => p.id), ['secret-reader'])
+  assert.match(result.hidden[0].description, /至少 30 个 PR.*写了 80 条/)
   assert.deepEqual(result.proofs['secret-reader'].map(p => p.value), [30, 80])
-  assert.ok(!result.achievements.some(a => a.unlocked && a.name === '百次落笔'))
+  assert.ok(!result.achievements.some(a => a.unlocked && a.name === '百次审查'))
   assert.ok(!result.achievements.some(a => a.unlocked && a.id === 'first-commit'))
 })
 
@@ -88,7 +90,7 @@ test('repository rewards count accepted groups while SHA-based awards remain glo
   const repositories = [source(5), source(5, '2'), source(5, '3')]
   const split = awards(analyze(repositories, session))
   const grouped = awards(analyze(repositories, session, [['github:1', 'github:2', 'github:3']]))
-  for (const name of ['双城记', '一日三站']) {
+  for (const name of ['双仓出道', '一日三仓']) {
     assert.ok(split.achievements.some(a => a.name === name && a.unlocked))
     assert.ok(!grouped.achievements.some(a => a.name === name && a.unlocked))
   }

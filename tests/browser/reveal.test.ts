@@ -8,6 +8,23 @@ async function summit(page: Page) {
   await page.locator('#directory [data-target=summit]').click()
 }
 
+test('非夜行主角也能在雷达上看到独立的夜行等级和依据', async t => {
+  const { page, report } = await offline(t, 'full', { viewport: { width: 360, height: 640 }, hasTouch: true })
+  await summit(page)
+  assert.notEqual(report.primary.id, 'night-watch')
+  for (let i = 0; i < 5; i++) {
+    await page.locator('[data-axis="' + i + '"]').focus()
+    const tip = await page.locator('.habit-tip').innerText()
+    assert.ok(tip.includes(report.radar[i] + ' 分'))
+    assert.ok(report.radarDetails[i].length >= 2)
+    for (const text of report.radarDetails[i]) assert.ok(tip.includes(text))
+  }
+  const axis = page.locator('[data-axis="5"]')
+  await axis.focus()
+  assert.equal(await axis.locator('tspan').textContent(), String(report.radar[5]))
+  assert.equal(await page.locator('.habit-tip').innerText(), '夜行 100 分 · 传说\n151 个凌晨有提交\n凌晨提交占 20.8%')
+})
+
 test('无资格不展示宝箱，协作雷达缺轴留空，特征来自报告', async t => {
   const { page, report, errors } = await offline(t, 'collab')
   await summit(page)
@@ -42,6 +59,9 @@ test('单项资格可点场景宝箱换装，回看保留，允许切回主称�
   await page.getByRole('button', { name: '换上称号' }).click()
   const heading = page.locator('#identity h2')
   assert.equal(await heading.textContent(), report.hidden[0].name)
+  await page.locator('.see-traits').click()
+  assert.equal(await page.locator('#discovery p').first().textContent(), report.hidden[0].description)
+  await page.keyboard.press('Escape')
   await page.locator('#homeward').click()
   await summit(page)
   assert.equal(await heading.textContent(), report.hidden[0].name)
@@ -64,6 +84,8 @@ test('多项只需开启一次，确认接续揭晓，重复触发或快速连�
       for (let n = 0; n < 8; n++) document.dispatchEvent(new Event('odyssey:open-chest'))
     })
     assert.equal(await page.locator('#discovery h3').textContent(), title.name)
+    assert.equal(await page.locator('#discovery .persona-quip').textContent(), title.quip)
+    assert.equal(await page.locator('#discovery .persona-reason').textContent(), title.description)
     const art = page.locator('#discovery canvas[role=img]')
     assert.equal(await art.count(), 1)
     assert.equal(await art.getAttribute('aria-label'), title.name + '立绘')
@@ -73,7 +95,7 @@ test('多项只需开启一次，确认接续揭晓，重复触发或快速连�
     assert.equal(await stars.count(), i + 2)
     assert.equal(await page.locator('#discovery .reward-slide').evaluate(node =>
       getComputedStyle(node).animationName), 'none')
-    await page.getByRole('button', { name: '收进星空' }).click()
+    await page.getByRole('button', { name: i + 1 === report.hidden.length ? '收下称号' : '收下，继续开' }).click()
     await page.evaluate(() => {
       for (let n = 0; n < 8; n++) document.querySelector<HTMLButtonElement>('#discovery[open] .primary')?.click()
     })
@@ -85,6 +107,8 @@ test('多项只需开启一次，确认接续揭晓，重复触发或快速连�
   for (const [i, title] of report.hidden.entries()) {
     await stars.nth(i + 1).click()
     assert.equal(await page.locator('#identity h2').textContent(), title.name)
+    assert.equal(await page.locator('#identity .persona-quip').textContent(), title.quip)
+    assert.equal(await page.locator('#identity .persona-reason').textContent(), title.description)
   }
   assert.deepEqual(errors, [])
   assert.deepEqual(requests, [])

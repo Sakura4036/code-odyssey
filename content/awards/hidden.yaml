@@ -1,9 +1,9 @@
 - id: secret-night-atlas
   kind: hidden
-  name: 夜空测绘师
-  description: 至少 40 个凌晨留下过提交，凌晨提交占比达到四分之一。
-  quip: 坐标写在星光里。
-  clue: 夜色里有张地图。
+  name: 夜猫子之王
+  description: '{nightDays} 个凌晨有提交，凌晨提交占 {nightRatio}'
+  quip: 猫头鹰看见我上线，放心地下班了。
+  clue: 看看零点到凌晨五点前的提交天数和占比。
   rarity: hidden
   gates:
     - metric: nightDays
@@ -12,10 +12,10 @@
       min: 0.25
 - id: secret-dial
   kind: hidden
-  name: 钟面旅人
-  description: 提交覆盖全部 24 个小时段，且活跃日达到 60 天。
-  quip: 每个刻度都有脚印。
-  clue: 绕钟盘走完一整圈。
+  name: 全天候选手
+  description: 活跃 {activeDays} 天，全年提交覆盖 {distinctHours} 个小时段
+  quip: 我几点提交？钟表上随便挑。
+  clue: 把不同时期的提交放到同一张 24 小时时钟上。
   rarity: hidden
   gates:
     - metric: distinctHours
@@ -24,10 +24,10 @@
       min: 60
 - id: secret-constellation
   kind: hidden
-  name: 群岛信使
-  description: 在至少 10 个仓库提交过，还曾在同一天走过 4 个仓库。
-  quip: 岛与岛之间，有我的航线。
-  clue: 同一天穿过多座小岛。
+  name: 一人开发部
+  description: 在 {commitRepos} 个仓库提交过，单日最多 {maxDailyRepos} 个
+  quip: 我都算一个部门了，工资按几份发？
+  clue: 数数全年和同一天内提交过的仓库。
   rarity: hidden
   gates:
     - metric: commitRepos
@@ -36,10 +36,10 @@
       min: 4
 - id: secret-reader
   kind: hidden
-  name: 行间译者
-  description: 参与审查至少 30 个 PR，并留下至少 80 条行评。
-  quip: 读到这一行，想说两句。
-  clue: 留意代码旁边的对话。
+  name: 人形显微镜
+  description: 参与审查了 {reviewedPulls} 个 PR，写了 {comments} 条行内评论
+  quip: 我说两句。每行两句。
+  clue: 看看参与审查的 PR 数和行内评论数。
   rarity: hidden
   gates:
     - metric: reviewedPulls
@@ -48,10 +48,10 @@
       min: 80
 - id: secret-relay
   kind: hidden
-  name: 双向摆渡人
-  description: 自己发起的 PR 至少 20 个已合并，也参与审查了至少 20 个 PR。
-  quip: 来回两岸，都有回音。
-  clue: 两岸都要留下足迹。
+  name: PR 双料王
+  description: 我的 PR 已合并 {merged} 个，还参与审查了 {reviewedPulls} 个 PR
+  quip: 请选手和评委就位。等等，我坐哪边？
+  clue: 自己发的 PR 被合并，也去审一审其他 PR。
   rarity: hidden
   gates:
     - metric: merged
@@ -60,10 +60,10 @@
       min: 20
 - id: secret-keeper
   kind: hidden
-  name: 四季馆长
-  description: 十二个月都留下过贡献，至少 30 条标题标记为文档类。
-  quip: 四季的索引已经写好。
-  clue: 书架旁的月历没有空页。
+  name: 人形说明书
+  description: '{activeMonths} 个月都有贡献，文档类提交 {docsCommits} 次'
+  quip: 这文档谁写的？讲得真好。哦，我。
+  clue: 看看每个月的贡献和全年的文档类提交。
   rarity: hidden
   gates:
     - metric: activeMonths
@@ -72,10 +72,10 @@
       min: 30
 - id: secret-craft
   kind: hidden
-  name: 三棱镜
-  description: 修复、测试和重构类提交标题各达到 20 条。
-  quip: 三束光，照向同一行。
-  clue: 让三类标题各自成册。
+  name: 代码全科医生
+  description: 按提交标题看，修复 {fixCommits} 次、测试 {testCommits} 次、重构 {refactorCommits} 次
+  quip: 治 Bug，做体检，顺手给代码整个容。
+  clue: 看看修复、测试和重构三类提交标题。
   rarity: hidden
   gates:
     - metric: fixCommits

@@ -13,7 +13,7 @@ const formats = [
 ] as const
 
 export const dawn: Chapter = {
-  id: 'dawn', label: '晨曦归航', scene: 5,
+  id: 'dawn', label: '角色卡与年度汇总', scene: 5,
   render(report, navigation) {
     const draft = drafts.get(report) ?? { nickname: report.nickname, theme: 'night', format: 'portrait' }
     drafts.set(report, draft)

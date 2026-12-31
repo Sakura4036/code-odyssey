@@ -52,7 +52,7 @@ function monthly(months: number[]) {
 const columns = [
   ['contributions', '贡献度'], ['commits', '提交'], ['issues', '创建任务'], ['pulls', '发起 PR'],
   ['merges', '执行合并 PR'], ['activeDays', '活跃天数'], ['changes', '变更行数'],
-  ['merged', '本人 PR 已合并'], ['reviewedPulls', '参与审查的 PR'], ['comments', '行评'],
+  ['merged', '本人 PR 已合并'], ['reviewedPulls', '参与审查的 PR'], ['comments', '行内评论'],
 ] as const
 type Column = typeof columns[number][0]
 
@@ -148,14 +148,16 @@ function details(facts: DisplayFacts) {
   }
   section('平台分项', ...platforms)
   const notes = [
-    '仅汇总已核实的数据。各平台使用同一贡献公式。仓库按确认的分组统计，仓库和平台分项可能重叠，相加可能高于全年总量。',
-    '所选仓库任一远端分支可达、作者关联当前账号的提交，按作者时间归年，按完整 SHA 去重。合并提交计入提交数，不计增删行数。',
-    '任务与 PR 按平台、仓库、行为和编号去重。本人发起和本人执行合并分别按创建时间、合并时间计入贡献度，同一个 PR 可各计一次。',
-    '「本人 PR 已合并」统计当年发起、采集时已合并的 PR，不限执行人。审查与行评不计贡献度。同一 PR 多次审查或行评，只计为参与审查 1 个 PR。',
-    '变更为新增与删除之和，净增为两者之差。主语言只统计有提交且归属明确的种类。',
+    '只统计已核实的记录，两个平台算法相同。仓库按你确认的分组统计。仓库和平台分项可能重叠，加起来可能比全年总数多。',
+    '选中仓库的任一远端分支里，作者关联到你账号的提交都算。年份看作者时间。完整 SHA 相同的提交只算一次，跨平台也一样。',
+    '任务和 PR 按平台、仓库、操作和编号去重。你发起 PR 算一次，亲手合并再算一次。两次操作分别按发生时间计入对应年份。',
+    '「本人 PR 已合并」看的是你今年发起的 PR 里，采集时已有多少个合并了，谁合的都算。',
+    '审查和行内评论不加贡献度。同一个 PR 即使你审了好几轮，参与审查的 PR 数也只加一。',
   ]
-  if (note) notes.unshift('行数覆盖率按已采集的非合并提交计算，只有新增与删除行数均已核实的提交才计入行数。')
-  if (facts.lineCoverage) notes.unshift('精简模式依据 Gitee 动态筛选协作记录，可能遗漏独立审查和部分提交历史。如需完整核验，请使用常规模式。')
-  section('统计口径', ...notes.map(note => el('p', '', note)))
+  if (facts.changes !== undefined) notes.push('新增和删除相加得到变更行数，新增减去删除得到净增行数。合并提交算提交次数，不算增删。')
+  if (facts.languages.length) notes.push('只统计有你提交且能确定主语言的仓库。仓库主语言不代表你具体写了哪种语言。')
+  if (note) notes.unshift('行数覆盖率表示采集到的非合并提交里，有多少能同时查到新增和删除行数。只有这些提交参与行数统计。')
+  if (facts.lineCoverage) notes.unshift('精简模式会参考 Gitee 动态，可能漏掉独立审查和部分提交。需要完整核对时，请用常规模式重新生成。')
+  section('这些数字怎么算', ...notes.map(note => el('p', '', note)))
   return content
 }

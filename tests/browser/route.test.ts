@@ -24,16 +24,17 @@ test('two platforms, selected project, line totals, PR statuses and story rotati
   assert.deepEqual(await route(page), ['repos', 'lines', 'collaboration', 'stories'])
   await jump(page, 'repos')
   const stage = page.locator('#stage')
-  assert.match(await stage.innerText(), /贡献度（次）\s+GitHub\s+533\s+\/\s+Gitee\s+533/)
+  assert.equal(await stage.locator('.rail-platforms').count(), 0)
+  assert.doesNotMatch(await stage.innerText(), /贡献度（次）/)
   await page.getByRole('button', { name: '提交', exact: true }).click()
-  assert.match(await stage.innerText(), /GitHub\s+512\s+\/\s+Gitee\s+512/)
+  assert.equal(await stage.locator('.rail-sort [aria-pressed=true]').innerText(), '提交')
   const last = page.locator('.rail-list button').last()
   await last.click()
   assert.equal(await last.getAttribute('aria-pressed'), 'true')
   const name = await last.locator('span').innerText()
   const row = report.facts.repositories.find(r => r.name.endsWith('/' + name))!
-  const detail = await page.locator('.rail-details').innerText()
-  assert.ok(detail.includes(row.name) && detail.includes('活跃 ' + row.activeDays + ' 天'))
+  const detail = await page.locator('.rail-details').textContent()
+  assert.equal(detail, row.name + ' · 活跃 ' + row.activeDays + ' 天')
   assert.equal(await page.locator('.route-scroll').isVisible(), true)
   const next = stage.locator('.primary')
   await next.click()
@@ -69,6 +70,37 @@ test('two platforms, selected project, line totals, PR statuses and story rotati
   assert.deepEqual(errors, [])
 })
 
+test('桌面从目录进入月图先显示峰值，移动鼠标后才切换月份', async t => {
+  const { page, errors } = await offline(t, 'full')
+  await jump(page, 'lines')
+  const selected = page.locator('.change-plot [aria-pressed=true]')
+  await page.evaluate(() => document.fonts.ready)
+  assert.equal(await selected.innerText(), '1')
+  await page.locator('.change-plot button').nth(6).hover()
+  assert.equal(await selected.innerText(), '7')
+  assert.deepEqual(errors, [])
+})
+
+test('月度图默认选中增删合计峰值，触摸和方向键只切换月份', async t => {
+  const { page, report, errors } = await offline(t, 'full', { viewport: { width: 360, height: 640 }, hasTouch: true })
+  await jump(page, 'lines')
+  const months = report.facts.monthlyLines!
+  const totals = months.map(m => m.additions + m.deletions)
+  const bars = page.locator('.change-plot button')
+  assert.equal(await bars.count(), 12)
+  assert.equal(await page.locator('.change-plot [aria-pressed=true]').innerText(), String(totals.indexOf(Math.max(...totals)) + 1))
+  await bars.nth(0).tap()
+  await bars.nth(0).press('ArrowRight')
+  assert.equal(await bars.nth(1).getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('#stage').getAttribute('data-chapter'), 'lines')
+  const readout = page.locator('.change-readout')
+  assert.equal(await readout.locator('b').innerText(), '2 月 · ' + totals[1].toLocaleString('en-US') + ' 行')
+  assert.equal(await readout.locator('.added').innerText(), '+' + months[1].additions.toLocaleString('en-US'))
+  assert.equal(await readout.locator('.removed').innerText(), '−' + months[1].deletions.toLocaleString('en-US'))
+  assert.ok(await page.locator('#stage').evaluate(node => node.scrollWidth === node.clientWidth))
+  assert.deepEqual(errors, [])
+})
+
 test('only inline reviews count towards participation without inventing formal reviews', async t => {
   const { page } = await offline(t, 'collab')
   assert.deepEqual(await route(page), ['repos', 'collaboration', 'stories'])
@@ -91,7 +123,7 @@ test('unknown language and line totals do not create an empty stop', async t => 
 })
 
 for (const known of [0, 1, 2]) {
-  test('精简模式的代码与语言、仓库变更量使用相同覆盖率 ' + known + '/2', async t => {
+  test('精简模式仅在行数完整时显示月图，仓库保留行数覆盖率 ' + known + '/2', async t => {
     const { sources: [, gitee], session } = profile('full')
     gitee.commits = gitee.commits!.slice(0, 2)
     gitee.commits.forEach((c, i) => { c.stats = i < known ? { additions: 500002, deletions: 500008 } : undefined })
@@ -103,12 +135,12 @@ for (const known of [0, 1, 2]) {
     await jump(page, 'lines')
     const text = await stage.innerText()
     const rate = `行数覆盖率 ${known * 50}%（${known}/2）`
-    assert.ok(text.includes(rate), text)
+    assert.doesNotMatch(text, /行数覆盖率|仅统计已核实|加了多少/)
+    assert.equal(await stage.locator('.change-chart').count(), known === 2 ? 1 : 0)
     if (known) {
-      assert.match(text, /仅统计已核实/)
-      assert.ok(text.includes(`净减 ${known * 6} 行`))
+      assert.equal(await stage.locator('h2').innerText(), (known === 2 ? '' : '已核实') + '净减 ' + known * 6 + ' 行')
     } else {
-      assert.match(text, /暂无已核实的增删行数/)
+      assert.match(text, /仓库主语言/)
       assert.doesNotMatch(text, /净增|净减|\+0|−0/)
     }
     await jump(page, 'repos')
@@ -120,7 +152,7 @@ for (const known of [0, 1, 2]) {
       assert.equal(await count.innerText(), (known * 1000010).toLocaleString('en-US'))
       assert.equal(await count.evaluate(el => el.getClientRects().length === 1 &&
         el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))), true)
-      assert.ok((await stage.locator('.rail-platforms').innerText()).includes(rate))
+      assert.equal(await stage.locator('.rail-platforms').count(), 0)
     } else assert.equal(await sort.count(), 0)
     assert.ok(await stage.evaluate(node => node.scrollWidth === node.clientWidth))
     assert.deepEqual([errors, requests], [[], []])
@@ -196,7 +228,7 @@ for (const kind of ['issues', 'merges'] as const) {
     await page.locator('#launch').tap()
     assert.equal(await stage.getAttribute('data-chapter'), 'calendar')
     assert.match(await stage.locator('output').innerText(), /10 月 1 日\s+1 次贡献/)
-    await stage.getByText('换乘列车').tap()
+    await stage.getByText('看仓库排行').tap()
     assert.equal(await stage.getAttribute('data-chapter'), 'repos')
     await stage.locator('.primary').tap()
     assert.equal(await stage.getAttribute('data-chapter'), 'collaboration')
@@ -216,7 +248,8 @@ test('Gitee 单平台按本地任务和 PR 重新排行，缺执行合并不补�
   const { page, errors } = await offline(t, createReport(analyze([source], session), session))
   await jump(page, 'repos')
   const stage = page.locator('#stage')
-  assert.match(await stage.innerText(), /贡献度（次）\s+Gitee\s+109/)
+  assert.equal(await stage.locator('.rail-list button b').first().innerText(), '109')
+  assert.doesNotMatch(await stage.innerText(), /贡献度（次）/)
   assert.doesNotMatch(await stage.innerText(), /GitHub|sky-pier/)
   await jump(page, 'collaboration')
   assert.match(await stage.innerText(), /1 个\s*创建任务/)

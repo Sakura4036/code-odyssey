@@ -6,7 +6,7 @@ const segments = new Intl.Segmenter('zh', { granularity: 'grapheme' })
 
 export function lettering(c: Context, text: string, x: number, y: number, width: number, height: number,
   size: number, color: string, align: CanvasTextAlign = 'left', maxLines = 1, error = '卡面文字过长，无法完整排版。') {
-  if (!text) return
+  if (!text) return 0
   const chars = [...segments.segment(text)].map(s => s.segment)
   c.textAlign = align
   c.fillStyle = color
@@ -35,7 +35,7 @@ export function lettering(c: Context, text: string, x: number, y: number, width:
         const a = c.measureText(left).width, b = c.measureText(right).width
         if (Math.max(a, b) > width) continue
         const penalty = /[a-zA-Z0-9]/.test(glyphs[n - 1]) && /[a-zA-Z0-9]/.test(glyphs[n]) ? 4 : 0
-        const cost = Math.abs(a - b) / size + penalty - (punctuation.test(glyphs[n - 1]) ? 3 : 0)
+        const cost = Math.abs(a - b) / size + penalty - (/[。，、！？]/.test(glyphs[n - 1]) ? 8 : 0)
         if (cost < best) {
           best = cost
           lines[i - 1] = left
@@ -45,8 +45,8 @@ export function lettering(c: Context, text: string, x: number, y: number, width:
     }
     const sample = c.measureText('年度')
     const baseline = y + (sample.actualBoundingBoxAscent - sample.actualBoundingBoxDescent - gap * (lines.length - 1)) / 2
-    lines.forEach((line, i) => c.fillText(line, Math.round(x), Math.round(baseline + i * gap)))
-    return
+    lines.forEach((line, i) => c.fillText(line.trim(), Math.round(x), Math.round(baseline + i * gap)))
+    return size + gap * (lines.length - 1)
   }
   throw new Error(error)
 }

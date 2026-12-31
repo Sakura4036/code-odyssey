@@ -1,3 +1,11 @@
+import type { ChapterKey, Content } from '../content/types.js'
+
+declare const CHAPTER_CAPTIONS: Content['chapters']
+
+export function chapterCaption(key: ChapterKey) {
+  return el('div', 'kicker', CHAPTER_CAPTIONS[key])
+}
+
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K, className = '', ...children: (Node | string | number)[]
 ): HTMLElementTagNameMap[K] {

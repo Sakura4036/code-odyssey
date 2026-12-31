@@ -46,7 +46,11 @@ export interface Decor {
   decoration: 'star' | 'crystal' | 'crown' | 'comet'
 }
 
+export const chapterKeys = ['calendar', 'clock', 'repos', 'languages', 'collaboration', 'stories'] as const
+export type ChapterKey = typeof chapterKeys[number]
+
 export interface Content {
+  chapters: Record<ChapterKey, string>
   decor: Record<Quality, Decor>
   version: string
   stories: StoryRule[]

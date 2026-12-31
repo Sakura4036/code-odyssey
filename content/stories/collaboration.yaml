@@ -4,9 +4,9 @@
   min: 3
   affinity: messenger
   variants:
-    - '你发起了 {count} 个 PR，封封都有编号。'
-    - '这一年，你的 PR 发件箱里有 {count} 封信。'
-    - '按发起时间翻记录，这一年你开了 {count} 个 PR。'
+    - '你发起了 {count} 个 PR。光是点开看完都得活动一下手腕。'
+    - '今年你发了 {count} 个 PR。谁说程序员不爱投稿？'
+    - '你把想法发成了 {count} 个 PR，附件里还有代码。'
 
 - id: merged-count
   group: pulls
@@ -14,9 +14,9 @@
   min: 3
   affinity: captain
   variants:
-    - '这一年你发起的 PR 里，已有 {count} 个合并。'
-    - '回看这一年发出的 PR，{count} 个盖上了合并章。'
-    - '你当年开出的 PR，已有 {count} 个标记为已合并。'
+    - '今年你发的 PR 已经合了 {count} 个。嘴上说献丑，手上交成绩。'
+    - '你今年发的 PR 有 {count} 个已合并。获奖感言准备好了吗？'
+    - '今年你发的 PR 里，{count} 个已合并。截图吧，夸自己的时候用得上。'
 
 - id: reviewed-count
   group: review
@@ -24,9 +24,9 @@
   min: 3
   affinity: gatekeeper
   variants:
-    - '你参与审查了别人发起的 {count} 个 PR。'
-    - '在 {count} 个别人的 PR 里，都能找到你的审查记录。'
-    - '同一个 PR 只数一回，你也参与了 {count} 个 PR 的审查。'
+    - '你参与审查了 {count} 个 PR。别人说帮忙看一眼，你还真看。'
+    - '重复的只算一次，你也审了 {count} 个 PR。给眼睛颁个奖。'
+    - '{count} 个 PR 有你参与审查。你这双眼睛也该有份年报。'
 
 - id: line-comments
   group: discussion
@@ -34,9 +34,9 @@
   min: 3
   affinity: annotator
   variants:
-    - '你在别人的 PR 里，写下了 {count} 条行内评论。'
-    - '把代码旁的批注收起来，你写了 {count} 条行评。'
-    - '贴着代码行读，能找到你的 {count} 条评论。'
+    - '你在代码旁写了 {count} 条行内评论。弹幕都带行号。'
+    - '你发了 {count} 条行内评论。问你说的是哪儿？精确到行。'
+    - '今年有 {count} 条行内评论出自你手。代码区的热心网友找到了。'
 
 - id: review-return
   group: review
@@ -44,33 +44,33 @@
   min: 2
   affinity: gatekeeper
   variants:
-    - '同一个 PR，你留下了 {count} 次正式审查记录。'
-    - '翻开这个 PR 的审查历史，你正式审查了 {count} 次。'
-    - '这个 PR 的正式审查名单里，你出现了 {count} 次。'
+    - '同一个 PR，你正式审查了 {count} 次。熟到可以直呼编号。'
+    - '这个 PR 你正式审了 {count} 次。又见面了，老朋友。'
+    - '你给同一份 PR 提交了 {count} 次正式审查。续集都有了。'
 
 - id: only-collab
   group: reach
   weight: 5
   min: 1
   variants:
-    - '有 {count} 个仓库，你参与了协作，却没有提交记录。'
-    - '把协作也算进来，项目地图多亮了 {count} 个仓库。'
-    - '只看提交记录，会漏掉你参与协作的 {count} 个仓库。'
+    - '只看提交，会漏掉你参与协作的 {count} 个仓库。这得给你补上。'
+    - '有 {count} 个仓库没你的提交，却有你的协作记录。幕后名单也得署名。'
+    - '你在 {count} 个仓库参与了协作，提交数是零。只数提交可就亏了。'
 
 - id: issue-count
   group: issues
   weight: 4
   min: 1
   variants:
-    - '这一年，你在仓库里创建了 {count} 个任务。'
-    - '翻开任务清单，有 {count} 个任务是你今年创建的。'
-    - '按创建日期数一数，你为项目添了 {count} 个任务。'
+    - '你建了 {count} 个任务。说到安排，你是真有安排。'
+    - '今年有 {count} 个任务是你建的。待办清单得给你留个专座。'
+    - '你把想做的事写成了 {count} 个任务。这下谁也忘不了。'
 
 - id: merge-count
   group: merges
   weight: 5
   min: 1
   variants:
-    - '这一年，你亲手合并了 {count} 个 PR。'
-    - '回看合并记录，有 {count} 个 PR 是你亲手合并的。'
-    - '按合并日期数一数，你今年合并了 {count} 个 PR。'
+    - '你亲手合并了 {count} 个 PR。合并按钮认得你的指纹了。'
+    - '今年你合并了 {count} 个 PR。点下去那一下，算你的。'
+    - '合并记录里，有 {count} 个 PR 是你亲手合的。谁发的另算。'

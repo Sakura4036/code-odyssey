@@ -18,9 +18,9 @@ test('three fictional examples earn separate primary titles by their distinct be
   const night = measure('night')
   const ranger = measure('ranger')
   const guard = measure('guard')
-  assert.equal(night.report.primary.name, '暗夜守望者')
-  assert.equal(ranger.report.primary.name, '全栈游侠')
-  assert.equal(guard.report.primary.name, '合并守门人')
+  assert.equal(night.report.primary.name, '凌晨扛把子')
+  assert.equal(ranger.report.primary.name, '仓库分身王')
+  assert.equal(guard.report.primary.name, '审码神探')
   assert.ok(night.values.nightDays! >= 60)
   assert.equal(ranger.values.commitRepos, 12)
   assert.equal(guard.values.reviewedPulls, 104)
@@ -30,6 +30,17 @@ test('three fictional examples earn separate primary titles by their distinct be
     assert.ok(report.stories.length >= 5)
     assert.ok(report.stories.some(s => s.quotes.length))
   }
+})
+
+test('title captions use measured counts and distinguish merged submissions from review activity', () => {
+  const { report } = measure('full')
+  const relay = report.hidden.find(role => role.id === 'secret-relay')!
+  const keeper = report.hidden.find(role => role.id === 'secret-keeper')!
+  assert.equal(report.traits[0], report.primary.description)
+  assert.equal(report.facts.merges, 0)
+  assert.match(relay.description, /已合并 32 个.*55 个 PR/)
+  assert.match(keeper.description, /12 个月.*169 次/)
+  assert.doesNotMatch([report.primary, ...report.hidden].map(role => role.description).join(''), /[{}]|undefined/)
 })
 
 test('complete profile rebuilds deterministically with two disjoint batches and safe platform links', () => {
@@ -63,6 +74,7 @@ test('sparse, collaboration-only and heavy records distinguish unknown from zero
   assert.equal(collab.values.reviews, undefined)
   assert.equal(collab.values.reviewedPulls, 12)
   assert.equal(collab.report.primary.id, 'gatekeeper')
+  assert.match(collab.report.primary.description, /至少 12 个 PR/)
   assert.equal(heavy.values.commits, 4608)
   assert.equal(heavy.report.primary.id, 'gardener')
   assert.equal(heavy.report.representative.length, 6)

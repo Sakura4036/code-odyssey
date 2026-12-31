@@ -1,8 +1,8 @@
 import type { Report } from '../../report/model.js'
 import { nextBatch } from '../../report/batch.js'
-import { button, el, safeCommitURL } from '../dom.js'
+import { button, chapterCaption, el, safeCommitURL } from '../dom.js'
 import type { Chapter } from '../navigation.js'
-import { lineNote, lineRate } from './coverage.js'
+import { lineRate } from './coverage.js'
 
 type Data = Report['facts']
 const format = (n: number) => n.toLocaleString('en-US')
@@ -48,22 +48,14 @@ function repos(data: Data) {
   controls.setAttribute('aria-label', '按所选指标降序排列')
   const list = el('div', 'rail-list')
   const details = el('output', 'rail-details')
-  const split = el('div', 'rail-platforms')
   let selected: Data['repositories'][number] | undefined
 
   function select(row: Data['repositories'][number], pick: HTMLButtonElement, field: Field) {
     selected = row
     for (const option of list.children) option.setAttribute('aria-pressed', String(option === pick))
-    const facts = [row.platforms.map(platform).join(' / ')]
-    if (field === 'changes' && row.lineCoverage?.eligible) facts.push(lineRate(row))
-    if (row.activeDays) facts.push('活跃 ' + format(row.activeDays) + ' 天')
-    if (row.commits) facts.push('提交 ' + format(row.commits) + ' 次')
-    if (row.issues) facts.push('创建 ' + format(row.issues) + ' 个任务')
-    if (row.pulls) facts.push('发起 ' + format(row.pulls) + ' 个 PR')
-    if (row.merges) facts.push('执行合并 ' + format(row.merges) + ' 次')
-    if (row.reviewedPulls) facts.push('审查 ' + format(row.reviewedPulls) + ' 个 PR')
-    if (row.mainLanguages.length) facts.push(row.mainLanguages.join(' / '))
-    details.replaceChildren(el('bdi', '', row.name), ...facts.map(text => el('span', '', ' · ' + text)))
+    const rate = field === 'changes' && lineRate(row)
+    const detail = rate || (row.activeDays ? '活跃 ' + format(row.activeDays) + ' 天' : row.platforms.map(platform).join(' / '))
+    details.replaceChildren(el('bdi', '', row.name), el('span', '', ' · ' + detail))
     details.scrollTop = 0
   }
 
@@ -91,15 +83,6 @@ function repos(data: Data) {
     list.replaceChildren(...choices)
     list.scrollTop = 0
     select(selected, choices[rows.indexOf(selected)], field)
-    if (verified) {
-      split.replaceChildren(...data.platforms.map(p => {
-        const count = p.changes === undefined ? '—' : format(p.changes) + ' 行'
-        return el('div', '', [platform(p.platform), count, lineRate(p)].filter(Boolean).join(' · '))
-      }))
-      return
-    }
-    split.textContent = labels[field] + '（' + units[field] + '）　' + data.platforms.map(p =>
-      platform(p.platform) + '　' + (p[field] === undefined ? '—' : format(p[field]))).join('　 /　 ')
   }
   for (const field of fields) {
     if (!data.repositories.some(row => row[field] !== undefined)) continue
@@ -108,24 +91,63 @@ function repos(data: Data) {
     controls.append(option)
   }
   sort(reviewOnly ? 'reviewedPulls' : 'contributions')
-  return [headline('走过', data.repositories.length, '个仓库'), el('div', 'chart rail-board', controls, list, details), split]
+  return [headline('参与了', data.repositories.length, '个仓库'), el('div', 'chart rail-board', controls, list, details)]
+}
+
+function changeChart(months: NonNullable<Data['monthlyLines']>) {
+  const totals = months.map(m => m.additions + m.deletions)
+  const peak = Math.max(...totals)
+  const readout = el('output', 'change-readout')
+  const plot = el('div', 'change-plot')
+  plot.setAttribute('role', 'group')
+  plot.setAttribute('aria-label', '每月代码变更行数')
+  let selected = -1
+  function select(index: number) {
+    if (selected === index) return
+    selected = index
+    const month = months[index]
+    for (const [i, bar] of Array.from(plot.children).entries()) bar.setAttribute('aria-pressed', String(i === index))
+    readout.replaceChildren(el('b', '', (index + 1) + ' 月 · ' + format(totals[index]) + ' 行'),
+      el('span', 'added', '+' + format(month.additions)), el('span', 'removed', '−' + format(month.deletions)))
+  }
+  for (const [i, month] of months.entries()) {
+    const bar = button('', () => select(i))
+    bar.setAttribute('aria-label', (i + 1) + ' 月，新增 ' + format(month.additions) + ' 行，删除 ' + format(month.deletions) + ' 行')
+    const stack = el('span', 'change-stack')
+    for (const [tone, count] of [['removed', month.deletions], ['added', month.additions]] as const) {
+      if (!count) continue
+      const segment = el('i', tone)
+      segment.style.height = 100 * count / peak + '%'
+      stack.append(segment)
+    }
+    bar.append(stack, el('span', '', i + 1))
+    bar.addEventListener('focus', () => select(i))
+    bar.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') select(i) })
+    bar.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      const next = e.key === 'ArrowLeft' ? bar.previousElementSibling : bar.nextElementSibling
+      if (next instanceof HTMLButtonElement) next.focus()
+    })
+    plot.append(bar)
+  }
+  select(totals.indexOf(peak))
+  return el('div', 'chart change-chart', el('div', 'change-head', el('h3', '', '每月变更量'), readout), plot)
 }
 
 function lines(data: Data) {
   const result: HTMLElement[] = []
-  const note = lineNote(data)
-  const coverage = note && el('div', 'rail-platforms rail-coverage', note)
   if (data.net !== undefined && data.additions !== undefined && data.deletions !== undefined) {
-    result.push(headline(data.net < 0 ? '净减' : '净增', Math.abs(data.net), '行'),
+    const label = data.net < 0 ? '净减' : '净增'
+    result.push(headline(data.monthlyLines ? label : '已核实' + label, Math.abs(data.net), '行'),
       el('div', 'rail-diff', el('span', 'added', '+' + format(data.additions)), el('span', 'removed', '−' + format(data.deletions))))
-    if (coverage) result.push(coverage)
+    if (data.monthlyLines?.length) result.push(changeChart(data.monthlyLines))
   }
   if (data.languages.length) {
     const labels = data.languages.map(name => el('span', '', name))
-    if (result.length) result.push(el('div', 'chart', '仓库主语言 · ' + labels.length + ' 种', el('div', 'rail-labels', ...labels)))
+    if (result.length) result.push(el('div', 'rail-languages', '仓库主语言 · ' + labels.length + ' 种', el('div', 'rail-labels', ...labels)))
     else result.push(headline('仓库主语言', labels.length, '种'), el('div', 'chart rail-labels', ...labels))
   }
-  if (coverage && data.net === undefined) result.push(coverage)
   return result
 }
 
@@ -181,24 +203,25 @@ export function routeChapters(report: Report): Chapter[] {
   const data = report.facts
   const route: Chapter[] = []
   let current = report
-  function add(id: string, label: string, scene: number, draw: (facts: Data) => HTMLElement[]) {
+  function add(id: 'repos' | 'lines' | 'collaboration' | 'stories', label: string, scene: number, draw: (facts: Data) => HTMLElement[]) {
     const index = route.length
     route.push({ id, label, scene, render(_, nav) {
-      const page = el('article', 'route', el('div', 'kicker', scene === 2 ? '山间列车' : '萤火森林'), ...draw(data))
+      const page = el('article', 'route', ...draw(data))
+      if (id !== 'lines') page.prepend(chapterCaption(id))
+      else if (data.net === undefined) page.prepend(chapterCaption('languages'))
       const list = page.querySelector<HTMLElement>('.rail-list, .forest-stories')
       if (list) {
         list.dataset.local = ''
         list.tabIndex = 0
         showScrollPosition(list, nav.signal)
       }
-      const next = route[index + 1]?.id
-      page.append(button(next === 'lines' ? '看代码' : next === 'collaboration' || (scene === 2 && next === 'stories')
-        ? '进入森林' : next === 'stories' ? '追萤火虫' : '登雪岭', nav.next, 'primary'))
+      const next = route[index + 1]
+      page.append(button(next ? '看' + next.label : '揭晓年度人格', nav.next, 'primary'))
       return page
     } })
   }
-  if (data.repositories.length) add('repos', '仓库足迹', 2, repos)
-  if (data.net !== undefined || data.languages.length) add('lines', '代码与语言', 2, lines)
+  if (data.repositories.length) add('repos', '仓库排行', 2, repos)
+  if (data.net !== undefined || data.languages.length) add('lines', data.net === undefined ? '仓库主语言' : data.languages.length ? '代码与语言' : '代码增删', 2, lines)
   if (data.pulls || data.issues || data.merges || data.reviewedPulls) add('collaboration', '协作记录', 3, collaboration)
   if (report.stories.length) add('stories', '年度趣事', 3, () => {
     const list = el('div', 'forest-stories', ...current.stories.map(anecdote))

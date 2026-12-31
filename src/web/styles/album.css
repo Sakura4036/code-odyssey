@@ -84,6 +84,8 @@
 .album-empty { text-align: center; color: #ccc6dd }
 .album-detail { text-align: center; display: grid; justify-items: center; gap: 1svh }
 .album-detail h3 { font-size: clamp(24px,2.6vw,52px); text-shadow: 0 3px #321d47 }
+.album-copy { text-wrap: balance; line-height: 1.5 }
+.album-copy strong { display: block; font-size: clamp(15px,1.25vw,22px); margin-bottom: .5svh }
 .album-detail p { font-size: clamp(13px,1.1vw,20px); color: #dedbe9; line-height: 1.8 }
 .album-status, .album-detail small { color: var(--shine); font-weight: 700 }
 .album-status { font-size: clamp(13px,1.1vw,19px) }
@@ -136,12 +138,19 @@
   .album-status { font-size: 11px }
   .album-status::before, .album-status::after { display: none }
   .album-detail h3 { font-size: 19px }
+  .album-copy strong { font-size: 13px }
   .album-detail p { font-size: 12px; line-height: 1.45 }
   .album-detail small { font-size: 10px }
   .album-progress { height: 3px; margin: 3px 0 }
   .album-tier:only-child .album-rack { grid-auto-rows: clamp(100px,15svh,145px) }
   .album-tier:only-child .album-icon { width: min(22vw,11svh) }
   .album-actions { font-size: 13px }
+}
+@media (max-width: 800px) and (max-height: 700px) {
+  #album { padding-block: 8px }
+  #album[open] { gap: 4px }
+  .album-tier { padding-block: 1px }
+  .album-actions { margin-top: 0 }
 }
 .album-tier { position: relative }
 .album-page {

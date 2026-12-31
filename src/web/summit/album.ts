@@ -34,7 +34,10 @@ function showcase(a: Achievement, peers: Achievement[]) {
   progress.style.setProperty('--amount', 100 * peers.filter(item => item.unlocked).length / peers.length + '%')
   const detail = el('div', 'album-detail ' + (a.unlocked ? 'earned' : 'locked'),
     emblem, el('div', 'album-status', status(a)), el('h3', '', title(a)),
-    el('p', '', a.unlocked ? a.description : '线索　' + a.clue), progress,
+    el('div', 'album-copy',
+      ...(a.unlocked && a.quip ? [el('strong', '', a.quip)] : []),
+      el('p', '', a.unlocked ? a.description : (a.rarity === 'hidden' ? '线索　' : '解锁条件　') + a.clue)),
+    progress,
     el('small', '', names[a.rarity] + '成就　' + count(peers)))
   detail.dataset.rarity = a.rarity
   return detail
@@ -131,7 +134,7 @@ function album(rows: Achievement[], initial: Achievement | undefined, onCard?: (
       pages.set(rack, pageControls(tier, rack, names[rarity]))
       observer.observe(rack)
     }
-    if (!visible.length) shelf.append(el('p', 'album-empty', '暂无' + label + '的成就'))
+    if (!visible.length) shelf.append(el('p', 'album-empty', label === '未解锁' ? '全拿下了！奖杯柜该扩建了。' : '还没拿到勋章，点未解锁看看条件。'))
     shelf.scrollTop = 0
     shelf.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }

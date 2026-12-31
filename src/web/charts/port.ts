@@ -1,5 +1,5 @@
 import type { Report } from '../../report/model.js'
-import { button, el } from '../dom.js'
+import { button, chapterCaption, el } from '../dom.js'
 import type { Chapter } from '../navigation.js'
 
 const ramp = ['#30273b', '#6c403b', '#a55a39', '#d7893e', '#ffb951', '#ffec9c']
@@ -116,9 +116,9 @@ const calendar: Chapter = {
     })
     const summary = stats([`${facts.activeDays} 天`, '活跃天数'], [`${facts.streak} 天`, '最长连续'],
       [`${facts.peakMonth} 月`, '最忙月份'])
-    return el('article', 'port', el('div', 'kicker', '灯火港湾'),
+    return el('article', 'port', chapterCaption('calendar'),
       el('h2', '', '年度贡献度 ', el('strong', '', count(facts.contributions!)), ' 次'), chart, summary,
-      button(hasClock(facts) ? '入夜' : '换乘列车', navigation.next, 'primary'))
+      button(hasClock(facts) ? '看提交时间' : '看仓库排行', navigation.next, 'primary'))
   },
 }
 
@@ -161,9 +161,9 @@ const clock: Chapter = {
     const total = (start: number, end: number) => hours.slice(start, end).reduce((sum, n) => sum + n, 0)
     const summary = stats([count(total(5, 9)) + ' 次', '清晨 05–09'], [count(total(9, 18)) + ' 次', '白天 09–18'],
       [count(total(18, 24) + total(0, 5)) + ' 次', '夜晚 18–05'])
-    return el('article', 'port', el('div', 'kicker', '灯火港湾'),
+    return el('article', 'port', chapterCaption('clock'),
       el('h2', '', '提交高峰 ', el('strong', '', pad(peakHour!) + ':00')), chart, summary,
-      button('换乘列车', navigation.next, 'primary'))
+      button('看仓库排行', navigation.next, 'primary'))
   },
 }
 

@@ -25,6 +25,7 @@ function fixture(t: TestContext) {
     mkdirSync(join(dir, section), { recursive: true })
     writeFileSync(join(dir, section, 'sample.yaml'), stringify(rows, { aliasDuplicateObjects: false }))
   }
+  writeFileSync(join(dir, 'chapters.yaml'), readFileSync('content/chapters.yaml'))
   writeFileSync(join(dir, 'decor.yaml'), readFileSync('content/decor.yaml'))
   put('stories', story)
   put('personas', persona)
@@ -59,6 +60,8 @@ test('invalid rules identify the file and key without replacing the previous art
     ['personas', { ...persona, tiers: { ...persona.tiers, epic: persona.gates } }, 'epic'],
     ['personas', { ...persona, tiers: { ...persona.tiers, legendary: persona.tiers.epic } }, 'legendary'],
     ['personas', { ...persona, tiers: { ...persona.tiers, common: [] } }, 'common'],
+    ['personas', { ...persona, description: '{commits}' }, 'description'],
+    ['awards', { ...award, kind: 'hidden', rarity: 'hidden', quip: '好', description: '{pulls}' }, 'description'],
     ['awards', { ...award, id: 'day' }, 'id'],
     ['awards', { ...award, rarity: 'unknown' }, 'rarity'],
     ['awards', { ...award, kind: 'hidden' }, 'rarity'],
@@ -69,6 +72,18 @@ test('invalid rules identify the file and key without replacing the previous art
     assert.deepEqual(read(), original)
     put(section, { stories: story, personas: persona, awards: award }[section])
   }
+})
+
+test('night radar needs a positive legendary ratio', t => {
+  const { put, build } = fixture(t)
+  put('personas', { ...persona, id: 'night-watch' })
+  assert.throws(build, /tiers.legendary.*nightRatio/)
+})
+
+test('chapter captions are required before bundling', t => {
+  const { dir, build } = fixture(t)
+  writeFileSync(join(dir, 'chapters.yaml'), 'calendar:  ')
+  assert.throws(build, /chapters.yaml.calendar/)
 })
 
 test('card quality configuration must resolve to known decoration tokens', t => {

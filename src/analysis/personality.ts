@@ -1,6 +1,7 @@
 import { content, type Metric, type PersonaRule, type Quality } from '../content/index.js'
+import { habits } from './radar.js'
 import type { Facts } from './facts.js'
-import { meets, metrics, type Values } from './metrics.js'
+import { describePersona, meets, metrics, type Values } from './metrics.js'
 
 function scale(count: number, target: number) {
   return 1 - Math.exp(-count / target)
@@ -55,23 +56,17 @@ function strength(metric: Metric, v: Values, facts: Facts) {
   }
 }
 
-function radar(v: Values, complete: Facts['complete']) {
-  function axis(...observations: (number | undefined)[]) {
-    const known = observations.filter(value => value !== undefined)
-    if (!known.length) return null
-    return Math.round(100 * known.reduce((total, value) => total + value, 0) / known.length)
+function nightHabit(v: Values, rule: PersonaRule | undefined) {
+  if (v.nightRatio === undefined || v.nightDays === undefined) return
+  const target = rule?.tiers.legendary.find(g => g.metric === 'nightRatio')?.min
+  if (!rule || !target) throw new Error('缺少夜行传说的凌晨提交占比门槛。')
+  const intensity = Math.min(1, v.nightRatio / target)
+  const score = scale(v.nightDays, 20) * (0.6 + 0.4 * intensity)
+  const detail = {
+    description: describePersona(rule.description, v),
+    quality: meets(v, rule.gates) ? quality(rule, v) : undefined,
   }
-  function magnitude(count: number | undefined, target: number) {
-    return count === undefined ? undefined : scale(count, target)
-  }
-  return [
-    complete.contributions ? axis(magnitude(v.activeDays, 80), magnitude(v.contributions, 200)) : null,
-    axis(magnitude(v.streak, 20), magnitude(v.activeMonths, 6)),
-    axis(magnitude(v.repositories, 5), magnitude(v.languages, 4)),
-    axis(magnitude(v.pulls, 16), magnitude(v.reviewedPulls, 20), magnitude(v.reviews, 25), magnitude(v.comments, 40)),
-    axis(v.focusRatio === undefined ? undefined : v.focusRatio * scale(v.commits!, 15)),
-    axis(v.nightRatio === undefined ? undefined : v.nightRatio * scale(v.nightDays!, 12)),
-  ]
+  return { score, detail }
 }
 
 function quality(rule: PersonaRule, values: Values): Exclude<Quality, 'hidden'> {
@@ -91,9 +86,11 @@ export function personality(facts: Facts, rules: PersonaRule[] = content.persona
   const qualified = ranked.filter(r => r.eligible)
   if (!qualified.length) throw new Error('没有可用于人格评选的贡献记录。')
   const { rule } = qualified[0]
-  const { id, name, description, quip } = rule
-  const primary = { id, name, description, quip, quality: quality(rule, values) }
-  const traits = [...new Set(qualified.map(item => item.rule.description))].slice(0, 5)
+  const { id, name, quip } = rule
+  const traits = [...new Set(qualified.map(item =>
+    describePersona(item.rule.description, values, facts.complete)))].slice(0, 5)
+  const primary = { id, name, description: traits[0], quip, quality: quality(rule, values) }
   const scores = ranked.map(({ rule: _, ...entry }) => entry)
-  return { primary, traits, radar: radar(values, facts.complete), scores }
+  const night = nightHabit(values, content.personas.find(p => p.id === 'night-watch'))
+  return { primary, traits, ...habits(facts, night), nightHabit: night?.detail, scores }
 }

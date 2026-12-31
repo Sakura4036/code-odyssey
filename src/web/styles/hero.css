@@ -2,7 +2,11 @@
   font: 900 clamp(48px,min(5.6vw,9svh),100px)/1.2 system-ui, "Fusion Pixel 12px Proportional SC", "Noto Sans SC";
   letter-spacing: .025em; color: #ffe2a3; text-shadow: 0 4px #633853, 0 0 35px #fea75c38;
 }
-#identity p { font-size: clamp(15px,min(1.43vw,2.4svh),24px); font-weight: 600; margin-top: 1svh }
+#hero :is(.persona-quip,.persona-reason) span { display: inline-block; max-width: 100% }
+#hero .persona-quip, #hero .persona-reason { text-wrap: balance; line-height: 1.5; margin-top: .9svh }
+#hero .persona-quip { font-size: clamp(18px,min(1.8vw,3svh),30px); color: #fff6e2; font-weight: 750 }
+#hero .persona-reason { font-size: clamp(14px,min(1.23vw,2.1svh),20px); color: #bdedff }
+#identity .persona-reason { border-left: 3px solid #90dfff; padding-left: .65em }
 .see-traits { font-weight: 500; color: #e4dff0; margin: -10px 0 -10px 10px; padding: 10px 0 }
 .see-traits:hover, .hero-actions button:not(.primary):hover { color: var(--gold) }
 .hero-analysis {
@@ -12,7 +16,7 @@
 .habit-chart { position: relative }
 .habit-tip {
   position: absolute; inset: 50% auto auto 50%; transform: translate(-50%,-50%);
-  background: #181330eb; padding: 8px 13px; font-size: 14px; width: max-content; max-width: 100%; pointer-events: none;
+  white-space: pre-line; line-height: 1.55; background: #181330f5; padding: 8px 13px; font-size: 14px; width: max-content; max-width: 100%; pointer-events: none;
 }
 #radar { width: 100%; max-height: 33svh; display: block; overflow: visible }
 #radar .web { stroke: #c4c1f066; fill: none; stroke-width: 1 }
@@ -119,9 +123,9 @@
   color: #ffe3a3; text-shadow: 0 3px #833f56, 0 0 20px #ffae6359; letter-spacing: .07em;
   animation: title-up .42s .14s both;
 }
-.reward-details p { font-size: 14px; color: #d3cdea; line-height: 1.6 }
-.reward-details .reward-quip { font-size: clamp(15px,2svh,18px); color: #fff6e2; margin-bottom: .6svh }
-#discovery .hero-actions { justify-content: center; gap: 34px; margin: 2.5svh 0 1.3svh }
+#hero .reward-details .persona-quip { font-size: clamp(16px,2.3svh,20px) }
+#hero .reward-details .persona-reason { font-size: 14px }
+#discovery .hero-actions { justify-content: center; gap: min(6vw,34px); margin: 2.5svh 0 1.3svh }
 #discovery .reward-later { min-height: 40px; font-size: 14px; color: #d4cbee }
 #discovery .reward-later:hover { color: var(--gold) }
 @keyframes discovery-in { from { opacity: .45; transform: translateY(8px) } }
@@ -146,7 +150,8 @@
 }
 @media (max-width: 800px) {
   #identity h2 { font-size: min(10.5vw,6.15svh) }
-  #identity p { font-size: min(3.55vw,19px) }
+  #identity .persona-quip { font-size: clamp(16px,4.35vw,21px) }
+  #identity .persona-reason { font-size: clamp(13px,3.5vw,16px) }
   #radar { max-height: 24svh }
   #radar text, #radar tspan { font-size: 16px }
   .hero-analysis { margin: 1.65svh 0 2svh }

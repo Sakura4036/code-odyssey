@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { content } from '../content/index.js'
 import { embeddedFont } from './font.js'
 import { type Report, serializeForScript } from './model.js'
 
@@ -14,6 +15,7 @@ async function styles() {
 export async function renderHtml(report: Report) {
   const [font, css, result] = await Promise.all([embeddedFont(), styles(), build({
     entryPoints: [fileURLToPath(new URL('../web/entry.ts', import.meta.url))],
+    define: { CHAPTER_CAPTIONS: JSON.stringify(content.chapters) },
     platform: 'browser', target: 'es2022', bundle: true, write: false, minify: true,
     legalComments: 'none', supported: { 'inline-script': false },
   })])
