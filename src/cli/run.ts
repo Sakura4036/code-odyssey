@@ -4,7 +4,7 @@ import { scheduledApi } from '../collect/requests.js'
 import { join } from 'node:path'
 import { measure } from './timing.js'
 import { comparePrevious } from '../output/compare.js'
-import { checkPortraitSupport, renderPortrait } from '../output/portrait.js'
+import { checkPngSupport, renderPngs } from '../output/png.js'
 import type { Session } from './session.js'
 import type { Source } from '../collect/run.js'
 import { writeReports } from '../output/files.js'
@@ -26,7 +26,7 @@ export async function run(options: GenerateOptions, prompt: Prompt, now: Date) {
 }
 
 async function generate(options: GenerateOptions, prompt: Prompt, now: Date, timing: ReturnType<typeof measure>) {
-  if (options.png) await checkPortraitSupport()
+  if (options.png) await checkPngSupport()
   const request = scheduledApi(timing.measured, prompt.write)
   const session = await startSession(options, prompt, now, request)
   prompt.write(`${session.year} 年（${session.timezone}）· ${session.platforms.join(', ')}`)
@@ -96,10 +96,11 @@ async function emit(session: Session, facts: ReturnType<typeof analyze>, prompt:
   }
   if (prompt.signal.aborted) throw new CliError('cancelled', '已取消。')
   const json = session.exportJson ? JSON.stringify(report, null, 2) + '\n' : undefined
-  const png = session.png ? await renderPortrait(html, prompt.signal) : undefined
+  const images = session.png ? await renderPngs(html, prompt.signal) : undefined
   if (prompt.signal.aborted) throw new CliError('cancelled', '已取消。')
-  const paths = await writeReports(session.output, session.year, { html, json, png })
-  if (paths.png) prompt.write(`PNG 已保存到 ${paths.png}`)
+  const paths = await writeReports(session.output, session.year, { html, json, ...images })
+  if (paths.png) prompt.write(`角色卡 PNG 已保存到 ${paths.png}`)
+  if (paths.longPng) prompt.write(`年度长图 PNG 已保存到 ${paths.longPng}`)
   if (session.auto && paths.html) {
     const comparison = await comparePrevious(paths.html, report)
     if (comparison) prompt.write(comparison)

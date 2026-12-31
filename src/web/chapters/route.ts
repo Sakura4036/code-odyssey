@@ -2,6 +2,7 @@ import type { Report } from '../../report/model.js'
 import { nextBatch } from '../../report/batch.js'
 import { button, chapterCaption, el, safeCommitURL } from '../dom.js'
 import type { Chapter } from '../navigation.js'
+import { defaultRanking, hasCollaboration, rankedRepositories } from '../charts/series.js'
 import { lineRate } from './coverage.js'
 
 type Data = Report['facts']
@@ -41,8 +42,8 @@ function repos(data: Data) {
   type Field = keyof typeof labels
   const fields: Field[] = ['contributions', 'commits', 'activeDays', 'changes']
   const units = { contributions: '次', commits: '次', activeDays: '天', changes: '行', reviewedPulls: '个' }
-  const reviewOnly = !data.contributions && !!data.reviewedPulls
-  if (reviewOnly) fields.unshift('reviewedPulls')
+  const ranking = defaultRanking(data)
+  if (ranking === 'reviewedPulls') fields.unshift('reviewedPulls')
   const controls = el('div', 'rail-sort')
   controls.setAttribute('role', 'group')
   controls.setAttribute('aria-label', '按所选指标降序排列')
@@ -62,7 +63,7 @@ function repos(data: Data) {
   const options = new Map<Field, HTMLButtonElement>()
   function sort(field: Field) {
     for (const [key, option] of options) option.setAttribute('aria-pressed', String(key === field))
-    const rows = [...data.repositories].sort((a, b) => (b[field] ?? -1) - (a[field] ?? -1))
+    const rows = rankedRepositories(data, field)
     selected ??= rows[0]
     const max = rows[0][field] || 1
     const verified = field === 'changes' && data.lineCoverage
@@ -90,7 +91,7 @@ function repos(data: Data) {
     options.set(field, option)
     controls.append(option)
   }
-  sort(reviewOnly ? 'reviewedPulls' : 'contributions')
+  sort(ranking)
   return [headline('参与了', data.repositories.length, '个仓库'), el('div', 'chart rail-board', controls, list, details)]
 }
 
@@ -222,7 +223,7 @@ export function routeChapters(report: Report): Chapter[] {
   }
   if (data.repositories.length) add('repos', '仓库排行', 2, repos)
   if (data.net !== undefined || data.languages.length) add('lines', data.net === undefined ? '仓库主语言' : data.languages.length ? '代码与语言' : '代码增删', 2, lines)
-  if (data.pulls || data.issues || data.merges || data.reviewedPulls) add('collaboration', '协作记录', 3, collaboration)
+  if (hasCollaboration(data)) add('collaboration', '协作记录', 3, collaboration)
   if (report.stories.length) add('stories', '年度趣事', 3, () => {
     const list = el('div', 'forest-stories', ...current.stories.map(anecdote))
     const header = el('div', 'forest-heading', el('h2', '', '年度趣事'))

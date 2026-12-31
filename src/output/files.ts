@@ -4,8 +4,10 @@ import { mkdir, open } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { CliError } from '../cli/args.js'
 
-type Reports = { html?: string, json?: string, png?: string }
-type Contents = { html?: string, json?: string, png?: Buffer }
+const suffixes = { html: '.html', json: '.json', png: '-card.png', longPng: '-long.png' }
+type Format = keyof typeof suffixes
+type Reports = Partial<Record<Format, string>>
+type Contents = { html?: string, json?: string, png?: Buffer, longPng?: Buffer }
 type Identity = { dev: bigint, ino: bigint }
 type File = { path: string, id?: Identity }
 
@@ -35,19 +37,19 @@ function failure(path: string, error: unknown, kept: string[]) {
 }
 
 export async function writeReports(directory: string, year: number, contents: Contents): Promise<Reports> {
-  const extensions = (['html', 'json', 'png'] as const).filter(ext => contents[ext] !== undefined)
+  const extensions = (Object.keys(suffixes) as Format[]).filter(ext => contents[ext] !== undefined)
   if (!extensions.length || !Number.isInteger(year) || year < 1000 || year > 9999) {
     throw new CliError('output', '请提供报告内容和有效年份。')
   }
   const dir = resolve(directory)
-  const staged: (File & { ext: keyof Reports })[] = []
+  const staged: (File & { ext: Format })[] = []
   let path = dir
   try {
     await mkdir(dir, { recursive: true, mode: 0o700 })
     for (const ext of extensions) {
       path = join(dir, `.code-odyssey-${randomUUID()}.${ext}.tmp`)
       const handle = await open(path, 'wx', 0o600)
-      const file: File & { ext: keyof Reports } = { path, ext }
+      const file: File & { ext: Format } = { path, ext }
       staged.push(file)
       try {
         file.id = await handle.stat({ bigint: true })
@@ -67,7 +69,7 @@ export async function writeReports(directory: string, year: number, contents: Co
     const published: File[] = []
     try {
       for (const file of staged) {
-        path = base + (file.ext === 'png' ? '-card.png' : '.' + file.ext)
+        path = base + suffixes[file.ext]
         if (!matches(file)) throw new Error()
         linkSync(file.path, path)
         published.push({ path, id: file.id })

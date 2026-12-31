@@ -1,6 +1,7 @@
 import type { Report } from '../../report/model.js'
 import { button, chapterCaption, el } from '../dom.js'
 import type { Chapter } from '../navigation.js'
+import { calendarGrid, hasCalendar, hasClock, periods } from './series.js'
 
 const ramp = ['#30273b', '#6c403b', '#a55a39', '#d7893e', '#ffb951', '#ffec9c']
 const count = (n: number) => n.toLocaleString('zh-CN')
@@ -27,7 +28,7 @@ const calendar: Chapter = {
   id: 'calendar', label: '贡献日历', scene: 1,
   render({ facts }, navigation) {
     const { days, year } = facts
-    const offset = (new Date(Date.UTC(year, 0, 1)).getUTCDay() + 6) % 7
+    const { offset, intensity } = calendarGrid(facts)
     const length = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86400000
     const weeks = Math.ceil((offset + length) / 7)
     const output = el('output')
@@ -48,14 +49,13 @@ const calendar: Chapter = {
     const labels = el('div', 'port-line', ...[1, 4, 7, 10, 12].map(month => el('span', '', pad(month) + ' 月')))
     const chart = el('div', 'chart port-calendar', el('div', 'port-line', output, key), grid, labels, tip)
     chart.dataset.local = ''
-    const levels = [...new Set(days.map(day => day.contributions).filter(Boolean))].sort((a, b) => a - b)
     const cells = days.map(({ date, contributions }, i) => {
       const cell = el('button')
       cell.type = 'button'
       cell.tabIndex = -1
       cell.dataset.date = date
       cell.dataset.day = String(i)
-      const level = contributions ? levels.length === 1 ? 5 : 1 + Math.round(4 * levels.indexOf(contributions) / (levels.length - 1)) : 0
+      const level = intensity[i]
       cell.style.backgroundColor = ramp[level]
       cell.style.setProperty('--delay', Math.floor((offset + i) / 7) * 8 + 'ms')
       cell.setAttribute('aria-label', `${year} 年 ${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日　${count(contributions)} 次贡献`)
@@ -158,22 +158,16 @@ const clock: Chapter = {
     const ticks = el('div', 'port-line', ...[0, 4, 8, 12, 16, 20, 24].map(h => el('span', '', pad(h) + ':00')))
     const chart = el('div', 'chart port-clock', output, grid, ticks)
     chart.dataset.local = ''
-    const total = (start: number, end: number) => hours.slice(start, end).reduce((sum, n) => sum + n, 0)
-    const summary = stats([count(total(5, 9)) + ' 次', '清晨 05–09'], [count(total(9, 18)) + ' 次', '白天 09–18'],
-      [count(total(18, 24) + total(0, 5)) + ' 次', '夜晚 18–05'])
+    const summary = stats(...periods(hours))
     return el('article', 'port', chapterCaption('clock'),
       el('h2', '', '提交高峰 ', el('strong', '', pad(peakHour!) + ':00')), chart, summary,
       button('看仓库排行', navigation.next, 'primary'))
   },
 }
 
-function hasClock(facts: Report['facts']) {
-  return !!facts.commits && facts.hours.length === 24 && facts.peakHour !== undefined
-}
-
 export function portChapters({ facts }: Report): Chapter[] {
   const chapters = []
-  if (facts.contributions && facts.days.length && facts.activeDays && facts.streak && facts.peakMonth) chapters.push(calendar)
+  if (hasCalendar(facts)) chapters.push(calendar)
   if (hasClock(facts)) chapters.push(clock)
   return chapters
 }

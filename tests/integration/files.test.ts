@@ -129,13 +129,17 @@ test('independent processes competing for the same names preserve complete pairs
   }
 })
 
-test('an existing card reserves its sequence across formats', async t => {
-  const dir = fixture(t)
-  const original = join(dir, 'code-odyssey-2026-card.png')
-  fs.writeFileSync(original, 'keep')
-  const output = await writeReports(dir, 2026, { ...report, png: Buffer.from('new') })
-  assert.equal(output.png, join(dir, 'code-odyssey-2026-2-card.png'))
-  assert.equal(output.html, join(dir, 'code-odyssey-2026-2.html'))
-  assert.equal(fs.readFileSync(original, 'utf8'), 'keep')
-  assert.equal(fs.readFileSync(output.png!, 'utf8'), 'new')
-})
+for (const kind of ['card', 'long']) {
+  test(`an existing ${kind} PNG reserves its sequence across all four formats`, async t => {
+    const dir = fixture(t)
+    const original = join(dir, `code-odyssey-2026-${kind}.png`)
+    fs.writeFileSync(original, 'keep')
+    const output = await writeReports(dir, 2026, { ...report, png: Buffer.from('card'), longPng: Buffer.from('long') })
+    const base = join(dir, 'code-odyssey-2026-2')
+    assert.deepEqual(output, { html: base + '.html', json: base + '.json', png: base + '-card.png', longPng: base + '-long.png' })
+    assert.equal(fs.readFileSync(original, 'utf8'), 'keep')
+    assert.equal(fs.readFileSync(output.png!, 'utf8'), 'card')
+    assert.equal(fs.readFileSync(output.longPng!, 'utf8'), 'long')
+    assert.equal(fs.readdirSync(dir).length, 5)
+  })
+}

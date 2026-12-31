@@ -3,6 +3,7 @@ import { summary } from '../chapters/summary.js'
 import { button, el } from '../dom.js'
 import type { Chapter } from '../navigation.js'
 import { availableTitles, getUnlocks } from '../summit/unlock.js'
+import { drawLongPoster } from './long.js'
 import { cardInput } from './projection.js'
 import { drawCard } from './render.js'
 import type { CardInput } from './types.js'
@@ -74,17 +75,53 @@ export const dawn: Chapter = {
     enlarge.id = 'enlarge'
     enlarge.setAttribute('aria-label', '放大预览')
     enlarge.append(poster)
-    const download = button('下载 PNG', () => {
+    const sheet = el('dialog', 'long-preview')
+    sheet.setAttribute('aria-label', '年度长图预览')
+    sheet.addEventListener('close', () => { if (!sheet.open) sheet.replaceChildren() })
+    function save(canvas: HTMLCanvasElement, format: CardInput['format'] | 'long') {
+      error.textContent = ''
       const link = el('a')
-      link.download = ['code-odyssey', report.facts.year, title.value, draft.theme, draft.format].join('-') + '.png'
+      link.download = ['code-odyssey', report.facts.year, title.value, draft.theme, format].join('-') + '.png'
       try {
-        link.href = poster.toDataURL('image/png')
+        link.href = canvas.toDataURL('image/png')
+        if (link.href === 'data:,') throw new Error()
         link.click()
       } catch {
+        sheet.close()
         error.textContent = '无法保存 PNG，请重试。'
       }
-    }, 'primary')
+    }
+    const download = button('下载角色卡', () => save(poster, draft.format))
     download.id = 'download'
+    const downloadLong = button('下载年度长图', () => longPoster('download'), 'primary')
+    downloadLong.id = 'download-long'
+    const previewLong = button('预览长图', () => longPoster('preview'))
+    previewLong.id = 'preview-long'
+    previewLong.setAttribute('aria-haspopup', 'dialog')
+    async function longPoster(action: 'download' | 'preview') {
+      const request = revision
+      downloadLong.disabled = previewLong.disabled = true
+      error.textContent = ''
+      try {
+        const input = cardInput(report, draft.nickname, draft.theme, 'portrait')
+        const canvas = await drawLongPoster(input, report.facts)
+        if (request !== revision || navigation.signal.aborted) return
+        if (action === 'download') return save(canvas, 'long')
+        canvas.id = 'long-poster'
+        const toolbar = el('div', 'long-toolbar',
+          button('关闭预览', () => sheet.close()),
+          el('span', '', canvas.width + ' × ' + canvas.height),
+          button('下载年度长图', () => save(canvas, 'long')))
+        sheet.replaceChildren(toolbar, canvas)
+        sheet.showModal()
+        sheet.scrollTop = 0
+      } catch (reason) {
+        if (request !== revision || navigation.signal.aborted) return
+        error.textContent = reason instanceof Error ? reason.message : '长图绘制失败，请重试。'
+      } finally {
+        if (request === revision) downloadLong.disabled = previewLong.disabled = false
+      }
+    }
     const dimensions = el('span')
     const cycle = (step: number) => {
       const current = formats.findIndex(([id]) => id === draft.format)
@@ -95,16 +132,17 @@ export const dawn: Chapter = {
     previous.setAttribute('aria-label', '上一种画幅')
     const next = button('→', () => cycle(1))
     next.setAttribute('aria-label', '下一种画幅')
-    const preview = el('div', 'card-preview', enlarge, el('div', 'card-variants', previous, dimensions, next))
+    const preview = el('div', 'card-preview', enlarge, el('div', 'card-variants', previous, dimensions, next), download)
     const controls = el('div', 'card-controls', el('h2', '', '年度角色卡'),
       el('div', 'card-identity',
         el('label', 'card-group', el('span', '', '称号'), title),
         el('label', 'card-group', el('span', '', '昵称'), nickname)),
       error, choices('theme', '配色', [['night', '月夜'], ['dawn', '晨曦']]),
       choices('format', '画幅', formats),
-      el('div', 'card-actions', download, button('回到雪岭', () => navigation.go('summit'))),
-      el('div', 'card-actions', summary(report), button('再走一次', () => navigation.go('cover'))))
-    const root = el('article', '', controls, preview, lightbox)
+      el('div', 'card-actions', downloadLong, previewLong),
+      el('div', 'card-actions', summary(report), button('查看年度人格', () => navigation.go('summit')),
+        button('再走一次', () => navigation.go('cover'))))
+    const root = el('article', '', controls, preview, lightbox, sheet)
     root.id = 'cards'
     nickname.setAttribute('aria-describedby', error.id)
 
@@ -115,7 +153,7 @@ export const dawn: Chapter = {
         const { theme, format } = option.dataset
         option.setAttribute('aria-pressed', String(theme === draft.theme || format === draft.format))
       }
-      download.disabled = enlarge.disabled = true
+      download.disabled = enlarge.disabled = downloadLong.disabled = previewLong.disabled = true
       error.textContent = ''
       dimensions.textContent = '绘制中…'
       try {
@@ -127,7 +165,7 @@ export const dawn: Chapter = {
         poster.getContext('2d')!.drawImage(canvas, 0, 0)
         dimensions.textContent = formats.find(([id]) => id === draft.format)![1].split(' ')[0]
           + '　' + canvas.width + ' × ' + canvas.height
-        download.disabled = enlarge.disabled = false
+        download.disabled = enlarge.disabled = downloadLong.disabled = previewLong.disabled = false
       } catch (reason) {
         if (request !== revision || navigation.signal.aborted) return
         poster.getContext('2d')?.clearRect(0, 0, poster.width, poster.height)
