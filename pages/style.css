@@ -1,0 +1,66 @@
+@font-face {
+  font-family: Pixel;
+  src: url(pixel.woff2) format("woff2");
+  font-display: swap;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: url(stars.svg), radial-gradient(ellipse at 50% 75%, #453360, #171432 65%, #0c0c21);
+  color: #fff2d5;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+main { width: min(94%, 940px); padding: 40px 0; text-align: center }
+header div { color: #ffd588; font: bold 15px monospace; letter-spacing: .28em }
+header div::before, header div::after { content: "◆"; margin: 0 14px; font-size: 10px }
+h1, h2, .start { font-family: Pixel, monospace; font-weight: normal; line-height: 1.2 }
+h1 { font-size: clamp(48px, 7vw, 72px); margin: 10px 0; text-shadow: 0 4px #b66753, 0 8px #140e2a }
+p { margin: 0; color: #d6cfe6 }
+nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin: 40px 10px }
+nav a {
+  --accent: #cfafff;
+  --edge: #705197;
+  display: block;
+  background: #14122b;
+  color: inherit;
+  text-decoration: none;
+  padding: 8px 8px 24px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px #111026, 0 0 0 6px var(--edge), 0 10px 0 2px #0c0a1b;
+}
+nav a:nth-child(2) { --accent: #77ebd4; --edge: #297975 }
+nav a:nth-child(3) { --accent: #ffd183; --edge: #956235 }
+.portrait { display: block; position: relative; overflow: hidden; aspect-ratio: 1.13 }
+img { position: absolute; width: 220%; top: -29%; right: -7%; image-rendering: pixelated }
+h2 { color: var(--accent); font-size: clamp(27px, 3.3vw, 36px); margin: 18px 0 6px }
+nav p { font-size: 15px }
+.start {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 8px 28px;
+  background: var(--accent);
+  box-shadow: 0 4px var(--edge);
+  color: #13112a;
+  font-size: 22px;
+}
+.start::after { content: ""; border: 6px solid transparent; border-left: 9px solid; border-right: 0 }
+nav a:is(:hover, :focus-visible) { transform: translateY(-5px); background: #231e3e }
+a:focus-visible { outline: 3px solid white; outline-offset: 8px }
+footer { color: #beb6d6; font-size: 14px }
+footer a { color: #ffda92; margin-left: 16px; text-underline-offset: 4px }
+@media (max-width: 740px) {
+  main { width: min(94%, 460px); padding: 28px 0 }
+  nav { grid-template-columns: 1fr; margin: 26px 10px; gap: 22px }
+  nav a { display: grid; grid-template-columns: 40% 1fr; align-items: center; padding: 6px }
+  .portrait { grid-row: span 3; height: 100%; width: 100%; min-height: 112px }
+  img { top: 50%; transform: translateY(-24%); width: max(220%, 282px) }
+  h2 { margin: 0; font-size: 25px }
+  nav p { font-size: 13px }
+  .start { justify-self: center; margin: 0 0 4px; padding: 5px 18px; font-size: 18px }
+  footer { font-size: 13px }
+}

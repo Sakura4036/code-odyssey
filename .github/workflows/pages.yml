@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'examples/**'
+      - 'pages/**'
+      - 'docs/images/*.png'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -33,16 +35,11 @@ jobs:
         run: |
           mkdir _site
           cp examples/{night,ranger,guard}.html _site/
-          cat > _site/index.html <<'HTML'
-          <!doctype html>
-          <html lang="zh-CN">
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width,initial-scale=1">
-          <meta http-equiv="refresh" content="0;url=night.html">
-          <title>代码奇旅 · 暗夜守望者</title>
-          <a href="night.html">打开暗夜守望者示例</a>
-          </html>
-          HTML
+          cp pages/{index.html,style.css,stars.svg} _site/
+          cp docs/images/{night,ranger,guard}.png _site/
+          font=node_modules/@fontsource/fusion-pixel-12px-proportional-sc
+          cp "$font"/LICENSE _site/font-license.txt
+          cp "$font"/files/*-extra-400-normal.woff2 _site/pixel.woff2
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
