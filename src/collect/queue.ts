@@ -9,6 +9,7 @@ import type { Commit } from './commits.js'
 export async function collectDetails(
   repo: Repository, account: Account, session: Session, commits: Commit[],
   request: typeof api = api, signal?: AbortSignal, progress?: (message: string) => void,
+  onDetail?: (sha: string, stats: Stats) => void,
 ) {
   if (repo.platform !== account.platform) throw new ApiError('invalid')
   const controller = new AbortController()
@@ -35,12 +36,16 @@ export async function collectDetails(
 
   const shas = [...new Set(commits.map(commit => commit.sha))]
   const details = new Map<string, Stats>()
+  function record(sha: string, stats: Stats) {
+    details.set(sha, stats)
+    onDetail?.(sha, stats)
+  }
   const failures = new Map<string, ApiError['code']>()
   if (!session.refresh) {
     await run(shas.length, 8, async index => {
       const sha = shas[index]
       const cached = await readDetail(repo, account, sha)
-      if (cached) details.set(sha, cached)
+      if (cached) record(sha, cached)
     })
   }
   const hits = details.size
@@ -69,7 +74,7 @@ export async function collectDetails(
       if (!stats || stats instanceof ApiError) failures.set(sha, stats?.code ?? 'invalid')
       else {
         await writeDetail(repo, account, sha, stats)
-        details.set(sha, stats)
+        record(sha, stats)
       }
     }
     completed += batch.length
