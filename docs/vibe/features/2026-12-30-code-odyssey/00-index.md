@@ -1,10 +1,10 @@
 # Code Odyssey · 实施计划
 
-**功能** 2026-12-30-code-odyssey · **文档** plan v0.5 · **状态** v0.3 已完成
+**功能** 2026-12-30-code-odyssey · **文档** plan v0.6 · **状态** v0.4 验证中
 
 **本地权威位置** `docs/vibe/features/2026-12-30-code-odyssey/00-index.md`
 
-**依据** [产品规格 v0.3（R4）](spec.md) 的已确认决策及确认记录，含归档的 [旅程 V5](prototypes/night-prototype-v5.html) 与 [雪岭 V7](prototypes/summit-prototype-v7.html)。首版 R2 的规格 SHA-256 为 `3b3e8b4c15e4043eab568892785eece9c9be1439ff7af8d6470502202f396fd1`。第 9 节的决策与 §9.1 的候选内容分开管理。
+**依据** [产品规格 v0.4（R5）](spec.md) 的已确认决策及确认记录，含归档的 [旅程 V5](prototypes/night-prototype-v5.html) 与 [雪岭 V7](prototypes/summit-prototype-v7.html)。首版 R2 的规格 SHA-256 为 `3b3e8b4c15e4043eab568892785eece9c9be1439ff7af8d6470502202f396fd1`。第 9 节的决策与 §9.1 的候选内容分开管理。
 
 ## 要交付的体验
 
@@ -38,6 +38,7 @@ npm start -- --year 2026 --platform github,gitee --export-json --no-open
 | [S7 统一贡献度](07-contributions/00-index.md) | S6 | 一套口径贯通采集、分析、交互与导出 | accepted |
 | [S8 双范围验收和交付](08-reports/00-index.md) | S7 | 同一快照生成两份独立年报 | accepted |
 | [S9 年报生成复盘与奖励扩充](09-rewards/00-index.md) | S8 | 多分支限流采集、逐项立绘、56 项成就及双范围回放 | accepted |
+| [S10 无人值守年报与采集复盘](10-automation/00-index.md) | S9 | 批量核验、失败恢复、一次采集双份输出、耗时和对照 | verifying |
 
 R3 基线为 `90a7025`，master 工作区起初干净。S1–S6 保留首版验收历史，本轮由 S7、S8 承接变化。沿用用户指定的 Windows 后测与 Gitee 行评正例未验，按已确认的六对同名镜像分组，其他分列。遇到缺项保留可证实的部分，平台拦截时停该端，待确认恢复后再继续。
 
