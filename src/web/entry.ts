@@ -1,3 +1,5 @@
+import { summit } from './summit/hero.js'
+import { summary } from './chapters/summary.js'
 import { mountScenes } from './scenes/index.js'
 import { routeChapters } from './chapters/route.js'
 import { portChapters } from './charts/port.js'
@@ -56,21 +58,12 @@ const cover: Chapter = {
   },
 }
 
-const summit: Chapter = {
-  id: 'summit', label: '年度人格', scene: 4,
-  render({ primary }, navigation) {
-    document.dispatchEvent(new CustomEvent('odyssey:costume', { detail: primary.id }))
-    return el('article', '', el('div', 'kicker', '星光雪岭'), el('h2', '', primary.name),
-      el('p', '', primary.description), button('归航', navigation.next, 'primary'))
-  },
-}
-
 const dawn: Chapter = {
   id: 'dawn', label: '晨曦归航', scene: 5,
   render({ facts }, navigation) {
     return el('article', '', el('div', 'kicker', '晨曦天台'), el('h2', '', facts.year, ' · 年度足迹'),
       el('p', '', facts.repositories.length, ' 个仓库'),
-      button('再走一次', () => navigation.go('cover'), 'primary'))
+      summary(report), button('再走一次', () => navigation.go('cover'), 'primary'))
   },
 }
 

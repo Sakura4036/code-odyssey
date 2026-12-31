@@ -1,3 +1,4 @@
+import { wardrobe } from './outfits.js'
 import { horizon, island, landscape, voyage, type Layers, type Light } from './art.js'
 
 interface Transition {
@@ -24,6 +25,18 @@ export function mountScenes(world: HTMLCanvasElement, cat: HTMLButtonElement) {
     height = 0
   let pan = 0,
     aim = 0
+  const chest = document.createElement('button')
+  chest.id = 'chest'
+  chest.type = 'button'
+  chest.hidden = true
+  chest.title = '打开宝箱'
+  chest.setAttribute('aria-label', chest.title)
+  chest.style.cssText = 'position:absolute;z-index:1;transform:translate(-50%,-50%)'
+  cat.after(chest)
+  const greeting = cat.getAttribute('aria-label')!
+  let outfits = wardrobe('voyager')
+  let treasure = { remaining: 0, revealed: 0, total: 0 }
+  let opened = -Infinity
   let costume = 0,
     frame = 0,
     petTimer = 0
@@ -50,7 +63,19 @@ export function mountScenes(world: HTMLCanvasElement, cat: HTMLButtonElement) {
     c.imageSmoothingEnabled = false
     c.scale(world.width / scene.w, world.height / scene.h)
     const draw = scene.craft ? voyage : island
-    const position = draw(c, scene, time, pet, offset, pan, reduced.matches, costume)
+    const dt = reduced.matches ? Infinity : time - opened
+    const v = ease((dt - 0.08) / 0.35) * (treasure.remaining ? 1 - ease((dt - 0.85) / 0.35) : 1)
+    const position = draw(
+      c,
+      scene,
+      time,
+      pet,
+      offset,
+      pan,
+      reduced.matches,
+      outfits[costume],
+      treasure.total ? { v, dt } : undefined
+    )
     c.restore()
     return position
   }
@@ -64,7 +89,7 @@ export function mountScenes(world: HTMLCanvasElement, cat: HTMLButtonElement) {
     pan += (aim - pan) * (1 - Math.exp(-3.8 * dt))
     const dir = transition?.direction ?? 0
     const progress = transition ? ease((now - transition.start) / (dir ? 940 : 540)) : 1
-    const { x, y, z } = paint(context, active, time, pet, (progress - 1) * 0.72 * dir)
+    const { x, y, z, chestX, chestY } = paint(context, active, time, pet, (progress - 1) * 0.72 * dir)
     if (transition && progress < 1) {
       if (transition.from instanceof HTMLCanvasElement) ghost.drawImage(transition.from, 0, 0)
       else paint(ghost, transition.from, time, dir ? Infinity : pet, progress * 0.65 * dir)
@@ -89,6 +114,13 @@ export function mountScenes(world: HTMLCanvasElement, cat: HTMLButtonElement) {
     cat.style.top = (y / active.h) * 100 + '%'
     cat.style.width = Math.max(44, (45 * z * width) / active.w) + 'px'
     cat.style.height = Math.max(44, (44 * z * height) / active.h) + 'px'
+    chest.hidden = cat.hidden || active.kind !== 4 || !treasure.remaining
+    if (!chest.hidden && chestX !== undefined && chestY !== undefined) {
+      chest.style.left = (chestX / active.w) * 100 + '%'
+      chest.style.top = (chestY / active.h) * 100 + '%'
+      chest.style.width = Math.max(44, (35 * z * width) / active.w) + 'px'
+      chest.style.height = Math.max(44, (34 * z * height) / active.h) + 'px'
+    }
     if (!reduced.matches) frame = requestAnimationFrame(tick)
   }
 
@@ -112,7 +144,11 @@ export function mountScenes(world: HTMLCanvasElement, cat: HTMLButtonElement) {
     const next = layers(scene)
     if (active === next) return
     const cross = active?.kind !== scene
-    if (cross) petAt = -Infinity
+    if (cross) {
+      petAt = opened = -Infinity
+      cat.title = scene === 4 ? '给猫咪换装' : greeting
+      cat.setAttribute('aria-label', cat.title)
+    }
     if (resized || reduced.matches || !active) {
       transition = undefined
     } else if (cross || !transition?.direction) {
@@ -140,10 +176,21 @@ export function mountScenes(world: HTMLCanvasElement, cat: HTMLButtonElement) {
   })
   document.addEventListener('odyssey:costume', (event) => {
     const id = (event as CustomEvent<string>).detail
-    costume = id === 'gardener' ? 1 : id === 'gatekeeper' ? 2 : 0
+    outfits = wardrobe(id)
+    costume = 0
     if (active?.kind === 4) refresh()
   })
+  document.addEventListener('odyssey:treasure', (event) => {
+    const next = (event as CustomEvent<typeof treasure>).detail
+    if (active?.kind === 4 && next.revealed > treasure.revealed) opened = (performance.now() - start) / 1000
+    treasure = next
+    if (active?.kind === 4) refresh()
+  })
+  chest.addEventListener('click', () => {
+    if (!chest.hidden) document.dispatchEvent(new Event('odyssey:open-chest'))
+  })
   cat.addEventListener('click', () => {
+    if (active?.kind === 4) costume = (costume + 1) % outfits.length
     petAt = performance.now()
     clearTimeout(petTimer)
     if (reduced.matches) {

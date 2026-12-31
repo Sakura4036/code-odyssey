@@ -1243,10 +1243,68 @@ export function landscape(w, h, m, k) {
     ending,
   }
 }
+function treasure(c, t, { v, dt }) {
+  const b = brush(c)
+  c.save()
+  c.translate(-43, -1)
+  b.o(0, 0, 20, '#332647a1', 0.14)
+  b.glow(0, -9, 30, '#ffae2c', 0.42 + si(t * 3) * 0.12)
+  b(-16, -13, 33, 14, ink)
+  b(-14, -11, 29, 10, '#713546')
+  b(-14, -11, 29, 3, '#aa4f2d')
+  b(-13, -7, 27, 2, '#944036')
+  b(-16, -13, 33, 2, '#fec35e')
+  b(-15, -3, 31, 2, '#cd663d')
+  for (const x of [-13, 10]) {
+    b(x, -12, 4, 11, '#d37940')
+    b(x, -12, 2, 10, gold)
+    b(x + 1, -8, 1, 2, '#60324b')
+  }
+  b(-4, -14, 9, 7, ink)
+  b(-3, -13, 7, 5, '#ffd077')
+  b(-1, -12, 3, 2, ink)
+  b(0, -10, 1, 1, ink)
+  c.save()
+  c.translate(0, -v * 9)
+  b(-16, -21, 33, 8, ink)
+  b(-13, -24, 27, 4, ink)
+  b(-14, -20, 29, 6, '#b45433')
+  b(-12, -22, 25, 3, coral)
+  b(-11, -22, 23, 1, '#ffa668')
+  b(-15, -16, 31, 2, gold)
+  for (const x of [-13, 10]) {
+    b(x, -21, 4, 7, '#ffb546')
+    b(x + 1, -22, 2, 7, butter)
+  }
+  c.restore()
+  if (v > 0) {
+    b(-13, -13 - 9 * v, 27, 9 * v, butter)
+    b.glow(0, -16, 25, '#ffab35', 0.76)
+    if (dt < 1.45) {
+      c.globalAlpha = Math.max(0, si(Math.PI * Math.min(1, dt / 1.45))) * 0.69
+      const ray = c.createLinearGradient(0, -14, 0, -108 * v - 14)
+      ray.addColorStop(0, '#fffac4')
+      ray.addColorStop(0.35, '#ffcd6f86')
+      ray.addColorStop(1, '#ffa93900')
+      for (let j = 0; j < 3; j++) {
+        const a = -8 + j * 8,
+          tilt = si(dt * 2 + j) * 4
+        b.p([a - 5, -13, a * 3 - 11 + tilt, -108 * v - 14, a * 3 + 13 + tilt, -108 * v - 14, a + 5, -13], ray)
+      }
+      c.globalAlpha = 1
+    }
+  }
+  if (!v) {
+    const y = -34 + si(t * 3) * 2
+    b.glow(0, y, 12, '#ffb644', 0.52)
+    b.p([-5, y, 0, y - 6, 5, y, 0, y + 6], butter)
+    b.p([-2, y, 0, y - 3, 2, y, 0, y + 3], coral)
+  }
+  c.restore()
+}
 function traveller(c, t, dt, k, look, step, part, phase) {
   const b = brush(c),
-    accent = ['#ee5847', '#32bb9b', '#8c7ddb'][look],
-    light = ['#ffab66', '#94ffbf', '#ffd776'][look]
+    [hat, accent, light, pin, glasses] = look || [null, '#ee5847', '#ffab66']
   const move = dt >= 0 && dt < 0.8 ? si((dt / 0.8) * Math.PI) ** 2 : 0
   const fy = -Math.round(move * 4 + si(t * 2.3) * 0.7)
   b.o(3, 0, 24, '#151025ac', 0.12)
@@ -1313,17 +1371,17 @@ function traveller(c, t, dt, k, look, step, part, phase) {
       b(u + 1 + dir, -30, 2, 2, '#fffceb')
     }
     b(u, -23, 3, 1, '#ff967c')
-    if (look === 2) {
+    if (glasses) {
       for (let a of [-32, -24]) b(u - 1, a, 9, 1, gold)
       for (let a of [-2, 8]) b(u + a, -31, 1, 7, gold)
     }
   }
-  if (look === 2) b(-3, -29, 7, 1, gold)
+  if (glasses) b(-3, -29, 7, 1, gold)
   for (const n of [-1, 1]) {
     b(n * 16 - 2, -24, 6, 1, butter)
     b(n * 17 - 2, -21, 4, 1, '#f4cca2')
   }
-  if (look === 1 || (k === 4 && look === 0)) {
+  if (hat === 'knit') {
     b(-12, -39, 25, 5, ink)
     b(-8, -43, 17, 7, accent)
     b(-11, -40, 23, 5, accent)
@@ -1334,6 +1392,7 @@ function traveller(c, t, dt, k, look, step, part, phase) {
     b.o(1, -45, 4, butter)
     b(-5, -41, 5, 1, light)
   }
+  if (hat) headwear(b, hat, accent, light, pin)
   c.restore()
   for (let u of [-10, 2]) {
     const lead = (step % 2 === 0) === (u === -10)
@@ -1359,7 +1418,7 @@ function traveller(c, t, dt, k, look, step, part, phase) {
     }
   c.globalAlpha = 1
 }
-export function island(c, S, t, dt, offset, pan, reduced, look) {
+export function island(c, S, t, dt, offset, pan, reduced, look, chest) {
   const {
     w,
     h,
@@ -1501,20 +1560,7 @@ export function island(c, S, t, dt, offset, pan, reduced, look) {
       }
     }
     lamp(b, 44, -19, 1.4)
-    b.glow(-39, -9, 28, '#ffd05e', 0.41)
-    b.o(-37, -4, 9, '#463052', 0.55)
-    b(-44, -23, 14, 6, ink)
-    b(-42, -21, 10, 5, gold)
-    b(-41, -20, 8, 5, ink)
-    b(-45, -16, 16, 12, '#97513d')
-    b(-43, -19, 12, 14, '#bc6946')
-    b(-44, -14, 13, 1, gold)
-    b(-40, -14, 2, 3, butter)
-    b(-47, -9, 4, 5, rust)
-    b(-42, -10, 10, 4, '#84353b')
-    b(-42, -10, 10, 1, '#f48b4f')
-    b(-45, -18, 2, 10, '#ec8b48')
-    b(-32, -17, 1, 13, '#ec8b48')
+    if (chest) treasure(c, t, chest)
   } else {
     b(43, -46, 3, 46, '#562637')
     b(43, -46, 1, 46, '#c9754a')
@@ -1550,7 +1596,7 @@ export function island(c, S, t, dt, offset, pan, reduced, look) {
   const advance = 2.5 * stride
   c.save()
   c.translate(advance, 0)
-  traveller(c, t, dt, city ? 0 : k, snow ? look : 0, step, part, phase)
+  traveller(c, t, dt, city ? 0 : k, snow ? look : null, step, part, phase)
   c.restore()
   if (city) {
     b(-44, -2, 51, 3, ink)
@@ -1589,5 +1635,77 @@ export function island(c, S, t, dt, offset, pan, reduced, look) {
     }
   }
   c.globalAlpha = 1
-  return { x: X + advance * z, y: base - 23 * z, z: z * 1.05 }
+  return { x: X + advance * z, y: base - 23 * z, z: z * 1.05, chestX: X - 43 * z, chestY: base - 13 * z }
+}
+function headwear(b, hat, accent, light, pin) {
+  if (hat === 'beret') {
+    b.o(3, -39, 14, ink, 0.42)
+    b.o(3, -39, 13, accent, 0.35)
+    b(3, -45, 4, 3, light)
+    b(-12, -36, 25, 3, ink)
+    b(-11, -36, 23, 2, light)
+    b(9, -42, 5, 1, light)
+  } else if (hat === 'brim' || hat === 'witch') {
+    if (hat === 'witch') {
+      b.p([-11, -38, -2, -55, 9, -53, 3, -51, 11, -38], ink)
+      b.p([-9, -38, -1, -54, 6, -53, 1, -51, 9, -38], accent)
+      b.l(-7, -41, -1, -52, light)
+    } else {
+      b(-10, -44, 21, 8, ink)
+      b(-9, -43, 19, 6, light)
+      b(-7, -42, 15, 1, butter)
+    }
+    b(-10, -39, 21, 4, accent)
+    b(-20, -36, 41, 3, ink)
+    b(-19, -36, 39, 2, hat === 'brim' ? light : accent)
+  } else if (hat === 'cap') {
+    b(-14, -43, 29, 6, ink)
+    b(-11, -45, 23, 3, ink)
+    b(-13, -42, 27, 5, light)
+    b(-10, -44, 21, 4, light)
+    b(-12, -39, 25, 5, accent)
+    b(-16, -35, 27, 3, ink)
+    b(-15, -35, 23, 1, gold)
+  } else if (hat === 'crown') {
+    b.glow(0, -42, 16, light, 0.5)
+    b.p([-12, -34, -14, -46, -6, -40, 0, -49, 6, -40, 14, -46, 12, -34], gold)
+    b.p([-10, -36, -11, -42, -5, -38, 0, -45, 5, -38, 11, -42, 10, -36], accent)
+    b(-12, -36, 25, 2, light)
+    for (const x of [-13, 0, 13]) b.o(x, x ? -46 : -49, 1.5, butter)
+  } else if (hat === 'helm') {
+    for (let row = 0; row < 10; row++) {
+      const radius = Math.round(13 * Math.sqrt(1 - ((row - 9) / 10) ** 2))
+      b(-radius, row - 46, 2 * radius + 1, 1, ink)
+      if (row) b(1 - radius, row - 46, 2 * radius - 1, 1, accent)
+    }
+    b(-13, -36, 27, 1, accent)
+    b(-3, -46, 7, 8, light)
+    b(-2, -45, 5, 6, accent)
+    b(-15, -36, 31, 3, ink)
+    b(-14, -36, 29, 2, light)
+  } else if (hat === 'band') {
+    b(-15, -38, 31, 5, ink)
+    b(-14, -38, 29, 4, accent)
+    b(-14, -35, 29, 1, light)
+    b.p([14, -35, 20, -43, 23, -42, 21, -39, 16, -35, 24, -33, 22, -30], accent)
+  }
+  if (pin === 'cross') {
+    b(-2, -41, 5, 7, butter)
+    b(-4, -39, 9, 3, butter)
+    b(-1, -41, 3, 7, '#b82348')
+    b(-3, -39, 7, 3, '#b82348')
+  } else if (pin === 'leaf') {
+    b.p([-1, -37, -6, -39, -6, -43, -2, -42, 0, -39, 3, -44, 7, -44, 6, -40, 1, -37], '#97ff8b')
+    b(0, -39, 2, 5, '#218850')
+  } else if (pin === 'wing') {
+    for (let j = 0; j < 3; j++) b(6 + j, -36 - 2 * j, 5 + j, 2, j === 1 ? gold : butter)
+  } else if (pin === 'gem') {
+    b.p([-5, -38, 0, -43, 5, -38, 0, -33], ink)
+    b.p([-4, -38, 0, -42, 4, -38, 0, -34], light)
+    b(-1, -40, 2, 3, butter)
+  } else {
+    b(-1, -42, 3, 8, gold)
+    b(-4, -39, 9, 2, gold)
+    b(-1, -40, 3, 4, butter)
+  }
 }

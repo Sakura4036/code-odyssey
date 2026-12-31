@@ -1,3 +1,4 @@
+import type { Outfit } from './outfits.js'
 export type Light = 'day' | 'twilight' | 'night'
 export interface Layers {
   kind: number
@@ -17,8 +18,9 @@ type Paint = (
   offset: number,
   pan: number,
   reduced: boolean,
-  costume: number,
-) => { x: number; y: number; z: number }
+  costume: Outfit,
+  chest?: { v: number; dt: number },
+) => { x: number; y: number; z: number; chestX?: number; chestY?: number }
 
 export const voyage: Paint
 export const island: Paint
