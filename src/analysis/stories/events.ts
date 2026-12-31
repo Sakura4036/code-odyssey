@@ -1,5 +1,6 @@
 import type { StoryRule } from '../../content/types.js'
 import type { FactCommit, Facts } from '../facts.js'
+import { commitPeaks } from '../metrics.js'
 import { classifyTitle, firstLine, similarity } from './title.js'
 
 export type Id = StoryRule['id']
@@ -111,27 +112,32 @@ export function measure(facts: Facts, emit: Emit) {
     }
   }
   for (const [key, rows] of byRepo) timeline(key, rows, emit)
-  const full = complete.commits && complete.pulls && complete.comments && complete.reviews
+  const full = complete.contributions && complete.comments && complete.reviews
   if (complete.commits) {
     for (const [id, value] of counts) count(id, value)
-    const peak = d.days.find(day => day.date === d.peakDay)
-    if (peak) count('busy-day', peak.commits, { date: peak.date })
-    count('long-streak', d.streak)
-    count('active-months', d.months.filter(Boolean).length)
+    const peaks = commitPeaks(commits)
+    if (peaks) {
+      count('busy-day', peaks.busiest.commits, { date: peaks.busiest.date })
+      count('project-day', peaks.widest.groups.size, { date: peaks.widest.date })
+    }
     count('many-languages', d.languages.length)
-    const widest = d.days.reduce((max, day) => day.repositories > max.repositories ? day : max, { date: '', repositories: 0 })
-    count('project-day', widest.repositories, { date: widest.date })
     const anchor = d.repositories.reduce<typeof d.repositories[number] | undefined>(
       (max, row) => (row.commits ?? 0) > (max?.commits ?? 0) ? row : max, undefined)
     if (anchor) count('project-anchor', anchor.commits, { repo: anchor.name })
     if (d.commits === 404 || d.commits === 1024) count(`commit-${d.commits}`, d.commits)
     if (complete.lines && d.net === 0) count('year-net-zero', d.additions)
   }
+  if (complete.contributions) {
+    count('long-streak', d.streak)
+    count('active-months', d.months.filter(Boolean).length)
+  }
   if (full) {
     count('many-repos', d.repositories.length)
     count('only-collab', d.repositories.filter(row => row.commits === 0).length)
   }
-  if (d.platforms.filter(p => p.commits || p.pulls || p.reviewedPulls).length === 2) count('two-platforms', 2)
+  if (d.platforms.filter(p => p.contributions || p.reviewedPulls).length === 2) count('two-platforms', 2)
+  if (complete.issues) count('issue-count', d.issues)
+  if (complete.merges) count('merge-count', d.merges)
   if (complete.pulls) {
     count('pr-count', d.pulls)
     count('merged-count', d.merged)

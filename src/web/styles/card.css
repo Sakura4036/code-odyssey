@@ -8,7 +8,7 @@
   display: grid; grid-template-columns: 35% 63%; gap: 2%; align-items: center;
 }
 .card-controls { display: grid; justify-items: start; gap: clamp(14px,3svh,38px); font-weight: 600 }
-.card-controls h2 { color: #ffdf9c; text-shadow: 0 3px #673958 }
+.card-controls > h2 { color: #ffdf9c; text-shadow: 0 3px #673958 }
 .card-identity { display: grid; grid-template-columns: 1fr 1fr; gap: min(2vw,24px); width: 100% }
 .card-group { min-width: 0 }
 .card-group > span { display: block; color: #e2dbf5; font-size: 13px; letter-spacing: .08em; margin-bottom: 5px }
@@ -60,7 +60,7 @@
   #stage[data-chapter=dawn] { inset-block: max(64px,10svh); padding: 0 6% }
   #cards { display: flex; flex-direction: column-reverse; gap: 1.2svh; margin-top: 0; font-size: 14px }
   .card-controls { width: min(100%,420px); gap: 1.1svh; justify-items: center }
-  .card-controls h2 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+  .card-controls > h2 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
   .card-identity, .card-controls label { gap: 12px }
   .card-identity input { font-size: 16px }
   .card-choices, .card-actions { gap: 5vw }

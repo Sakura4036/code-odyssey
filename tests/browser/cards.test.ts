@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import type { Page } from 'playwright'
-import type { Report } from '../../src/report/model.js'
+import { analyze } from '../../src/analysis/facts.js'
+import { createReport, type Report } from '../../src/report/model.js'
+import { profile } from '../fixtures/profiles/index.js'
 import { offline, sample } from './support.js'
 
 const dimensions = { portrait: [1080, 1440], square: [1080, 1080], wide: [1920, 1080] } as const
@@ -120,12 +122,14 @@ function checkLayout(image: Decoded, report: Report, title: Title, nickname: str
   const quality = { rare: '稀有', epic: '史诗', legendary: '传说', hidden: '隐藏' }
   assert.ok(lines.includes(quality[title.quality]))
   const stats = report.facts
-  const pairs: [string, number | undefined][] = stats.commits ? [
-    ['提交', stats.commits], ['活跃天数', stats.activeDays], ['贡献仓库', stats.repositories.length],
-    stats.pulls ? ['发起 PR', stats.pulls] : ['连续天数', stats.streak],
+  const pairs: [string, number | undefined][] = stats.contributions === 0 ? [
+    ['贡献度', 0], ['提交', stats.commits], ['审查 PR', stats.reviewedPulls], ['行内评论', stats.comments],
   ] : [
-    ['贡献仓库', stats.repositories.length], ['审查 PR', stats.reviewedPulls], ['行内评论', stats.comments],
+    ['贡献度', stats.contributions], ['提交', stats.commits], ['活跃天数', stats.activeDays],
+    ['贡献仓库', stats.repositories.length],
   ]
+  const labels = pairs.map(([label]) => label)
+  assert.deepEqual(lines.filter(line => labels.includes(line)), labels)
   for (const [label, count] of pairs) {
     assert.equal(lines[lines.indexOf(label) - 1], count!.toLocaleString('en-US'), label)
   }
@@ -233,4 +237,46 @@ test('the same title varies by quality and a comma-heavy quip remains intact', a
     await page.context().close()
   }
   assert.equal(hashes.size, 3)
+})
+
+test('Gitee-only partial coverage preserves verified contributions in the summary and downloaded PNG', async t => {
+  const { session, sources } = profile('full')
+  session.platforms = ['gitee']
+  session.accounts = session.accounts.filter(a => a.platform === 'gitee')
+  const source = sources[1]
+  const event = {
+    platform: source.repo.platform, repoId: source.repo.id, userId: session.accounts[0].id, at: '2026-01-05T02:00:00Z',
+  }
+  source.commits = undefined
+  source.pulls = []
+  source.reviews = []
+  source.comments = []
+  source.issues = [{ ...event, number: 'TASK7' }]
+  source.merges = [{ ...event, number: 7 }]
+  const report = createReport(analyze([source], session), session)
+  const { page, requests, errors } = await offline(t, report, { viewport: { width: 360, height: 760 }, isMobile: true })
+  await visit(page, report)
+  const image = await download(page, 'portrait')
+  const lines = image.ink.map(row => row.text)
+  assert.equal(lines[lines.indexOf('贡献度') - 1], '2')
+  assert.ok(!lines.includes('提交'))
+  assert.ok(!lines.includes('灯塔小满'))
+  assert.ok(lines.includes(session.accounts[0].login))
+  await page.locator('.summary-trigger').click()
+  const summary = page.locator('.year-summary')
+  const numbers = await summary.locator('dt').evaluateAll(nodes => Object.fromEntries(
+    nodes.map(n => [n.textContent, n.nextElementSibling!.textContent])))
+  assert.equal(numbers['贡献度'], '2')
+  assert.equal(numbers['提交'], undefined)
+  assert.equal(numbers['创建任务'], '1')
+  assert.equal(numbers['发起 PR'], '0')
+  assert.equal(numbers['执行合并 PR'], '1')
+  assert.equal(numbers['本人 PR 已合并'], '0')
+  assert.equal(numbers['最长连续天数'], undefined)
+  assert.equal(await summary.locator('.summary-months').count(), 0)
+  assert.doesNotMatch(await summary.innerText(), /GitHub|缺失|未授权/)
+  for (const table of await summary.locator('table').all()) {
+    assert.deepEqual((await table.locator('tbody td').allTextContents()).slice(0, 4), ['2', '1', '0', '1'])
+  }
+  assert.deepEqual([errors, requests], [[], []])
 })

@@ -4,21 +4,19 @@ import { chooseRecovery } from '../cli/recovery.js'
 import type { Session } from '../cli/session.js'
 import type { Repository } from '../providers/discovery.js'
 import { api, ApiError } from '../providers/process.js'
-import { collectCollaboration, type Collaboration, type Pull, type ReviewEvent } from './collaboration.js'
+import { collectCollaboration, type Collaboration } from './collaboration.js'
 import { collectCommits, type Commit } from './commits.js'
-import { collectDetails } from './queue.js'
+import { collectDetails, eligibleForStats } from './queue.js'
 import { scheduledApi } from './requests.js'
 
-export interface Source {
+export interface Source extends Omit<Collaboration, 'failures'> {
   repo: Repository
   commits?: Commit[]
-  pulls?: Pull[]
-  reviews?: ReviewEvent[]
-  comments?: ReviewEvent[]
 }
 
-const labels = { commits: '提交列表', pulls: '发起 PR', reviews: '正式审查', comments: '行评' }
-const categories = ['commits', 'pulls', 'reviews', 'comments'] as const
+const labels = { commits: '提交列表', issues: '创建任务', pulls: '发起 PR', merges: '执行合并', reviews: '正式审查', comments: '行评' }
+const collaborationKeys = ['issues', 'pulls', 'merges', 'reviews', 'comments'] as const
+const categories = ['commits', ...collaborationKeys] as const
 
 function active(source: Source) {
   return categories.some(key => source[key]?.length)
@@ -27,14 +25,16 @@ function active(source: Source) {
 function coverage(source: Source) {
   const counts = categories.map(key => labels[key] + ' ' + (source[key]?.length ?? '未知'))
   if (source.commits?.length) {
-    counts.push(`增删 ${source.commits.filter(c => c.stats).length}/${source.commits.length}`)
+    const eligible = source.commits.filter(eligibleForStats)
+    counts.push(`其中合并提交 ${source.commits.length - eligible.length}`)
+    if (eligible.length) counts.push(`增删 ${eligible.filter(c => c.stats).length}/${eligible.length}`)
   }
   return counts.join('，')
 }
 
 interface Result {
   source: Source
-  issues: string[]
+  problems: string[]
 }
 
 export async function collect(
@@ -49,7 +49,7 @@ export async function collectScheduled(
   const stopped = new Map<Platform, ApiError>()
   const controller = new AbortController()
   const signal = AbortSignal.any([controller.signal, prompt.signal])
-  const results: Result[] = repos.map(repo => ({ source: { repo }, issues: [] }))
+  const results: Result[] = repos.map(repo => ({ source: { repo }, problems: [] }))
   for (const repo of repos) {
     const account = session.accounts.find(a => a.platform === repo.platform)
     if (!account || !/^[1-9]\d*$/.test(account.id) || !/^[1-9]\d*$/.test(repo.id)) {
@@ -57,14 +57,14 @@ export async function collectScheduled(
     }
   }
 
-  async function attempt({ source, issues }: Result) {
+  async function attempt({ source, problems }: Result) {
     const { repo } = source
     const { platform } = repo
     const account = session.accounts.find(a => a.platform === platform)!
-    issues.length = 0
+    problems.length = 0
     const paused = stopped.get(platform)
     if (paused) {
-      issues.push(`${platform} 采集已停止，${paused.message}`)
+      problems.push(`${platform} 采集已停止，${paused.message}`)
       return
     }
 
@@ -73,7 +73,7 @@ export async function collectScheduled(
         const list = await collectCommits(repo, account, session, dispatch, signal)
         source.commits = list.commits
       }
-      const missing = source.commits.filter(commit => !commit.stats)
+      const missing = source.commits.filter(c => eligibleForStats(c) && !c.stats)
       if (!missing.length) return
       const bySha = new Map(missing.map(c => [c.sha, c]))
       const result = await collectDetails(repo, account, session, missing, dispatch, signal, prompt.write, (sha, stats) => {
@@ -85,37 +85,40 @@ export async function collectScheduled(
     }
 
     async function collaboration() {
-      if (source.pulls && source.reviews && source.comments) return []
+      const needed = collaborationKeys.filter(key => !source[key])
+      if (!needed.length) return []
       function keep(data: Omit<Collaboration, 'failures'>) {
+        if (data.issues) source.issues ??= data.issues
+        if (data.merges) source.merges ??= data.merges
         if (data.pulls) source.pulls ??= data.pulls
         if (data.reviews) source.reviews ??= data.reviews
         if (data.comments) source.comments ??= data.comments
       }
-      const data = await collectCollaboration(repo, account, session, dispatch, signal, keep)
+      const data = await collectCollaboration(repo, account, session, dispatch, signal, keep, needed)
       keep(data)
-      const problems: string[] = []
-      for (const key of ['pulls', 'reviews', 'comments'] as const) {
+      const failures: string[] = []
+      for (const key of needed) {
         const code = data.failures[key]
-        if (!source[key] && code) problems.push(`${labels[key]}未知，${new ApiError(code).message}`)
+        if (!source[key] && code) failures.push(`${labels[key]}未知，${new ApiError(code).message}`)
       }
-      return problems
+      return failures
     }
 
     const parts = await Promise.allSettled([commits(), collaboration()])
     for (const [index, part] of parts.entries()) {
       if (part.status === 'fulfilled') {
-        issues.push(...(part.value ?? []))
+        problems.push(...(part.value ?? []))
         continue
       }
       const error = part.reason
       if (!(error instanceof ApiError) || error.code === 'cancelled') throw error
       if (error.stopsPlatform) stopped.set(platform, error)
       if (index === 0 && source.commits) {
-        const missing = source.commits.filter(c => !c.stats).length
-        issues.push(`缺少 ${missing} 条提交的增删数，${error.message}`)
+        const missing = source.commits.filter(c => eligibleForStats(c) && !c.stats).length
+        problems.push(`缺少 ${missing} 条提交的增删数，${error.message}`)
       } else {
-        const missing = index === 0 ? labels.commits : categories.slice(1).filter(key => !source[key]).map(key => labels[key]).join('、')
-        issues.push(`${missing}未知，${error.message}`)
+        const missing = index === 0 ? labels.commits : collaborationKeys.filter(key => !source[key]).map(key => labels[key]).join('、')
+        problems.push(`${missing}未知，${error.message}`)
       }
     }
   }
@@ -146,15 +149,15 @@ export async function collectScheduled(
     throw error
   }
 
-  const incomplete = results.filter(result => result.issues.length).length
+  const incomplete = results.filter(result => result.problems.length).length
   prompt.write(`采集汇总：${repos.length} 个仓库，${incomplete} 个未完成。`)
   const kept: Source[] = []
   for (const result of results) {
-    const { source, issues } = result
+    const { source, problems } = result
     const { repo } = source
     let skip = false
-    while (issues.length) {
-      const choice = await chooseRecovery(prompt, repo, issues, active(source), !stopped.has(repo.platform))
+    while (problems.length) {
+      const choice = await chooseRecovery(prompt, repo, problems, active(source), !stopped.has(repo.platform))
       if (choice === 'retry') {
         await attempt(result)
         prompt.write(`${repo.platform}:${repo.fullName} · ${coverage(source)}`)
@@ -169,7 +172,7 @@ export async function collectScheduled(
   prompt.write(`保留 ${kept.length} 个仓库，跳过 ${repos.length - kept.length} 个。`)
   if (prompt.signal.aborted) throw new CliError('cancelled', '已取消。')
   if (!kept.some(active)) {
-    const reason = results.some(result => result.issues.length)
+    const reason = results.some(result => result.problems.length)
       ? '采集未完成，未保留有效贡献。请检查账号权限或重试。'
       : '该年未发现有效贡献。请调整年份、账号或仓库。'
     throw new CliError('empty', reason)

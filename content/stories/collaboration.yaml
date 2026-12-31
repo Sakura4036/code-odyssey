@@ -53,6 +53,24 @@
   weight: 5
   min: 1
   variants:
-    - '有 {count} 个仓库，你的足迹全在 PR 协作里。'
-    - '把协作也算进来，贡献地图多亮了 {count} 个仓库。'
+    - '有 {count} 个仓库，你参与了协作，却没有提交记录。'
+    - '把协作也算进来，项目地图多亮了 {count} 个仓库。'
     - '只看提交记录，会漏掉你参与协作的 {count} 个仓库。'
+
+- id: issue-count
+  group: issues
+  weight: 4
+  min: 1
+  variants:
+    - '这一年，你在仓库里创建了 {count} 个任务。'
+    - '翻开任务清单，有 {count} 个任务是你今年创建的。'
+    - '按创建日期数一数，你为项目添了 {count} 个任务。'
+
+- id: merge-count
+  group: merges
+  weight: 5
+  min: 1
+  variants:
+    - '这一年，你亲手合并了 {count} 个 PR。'
+    - '回看合并记录，有 {count} 个 PR 是你亲手合并的。'
+    - '按合并日期数一数，你今年合并了 {count} 个 PR。'

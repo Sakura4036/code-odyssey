@@ -12,17 +12,17 @@ export function cardInput(
   function add(label: string, value: number | undefined) {
     if (value !== undefined && stats.length < 4) stats.push({ label, value })
   }
-  if (facts.commits) {
-    add('提交', facts.commits)
-    add('活跃天数', facts.activeDays)
+  add('贡献度', facts.contributions)
+  add('提交', facts.commits)
+  if (!facts.contributions) {
+    if (facts.reviewedPulls) add('审查 PR', facts.reviewedPulls)
+    if (facts.comments) add('行内评论', facts.comments)
   }
+  add('活跃天数', facts.activeDays)
   add('贡献仓库', facts.repositories.length)
   if (facts.pulls) add('发起 PR', facts.pulls)
-  if (facts.reviewedPulls) add('审查 PR', facts.reviewedPulls)
-  if (facts.commits) add('连续天数', facts.streak)
-  if (facts.reviews) add('正式审查', facts.reviews)
-  if (facts.comments) add('行内评论', facts.comments)
-  if (facts.pulls) add('已合并 PR', facts.merged)
+  if (facts.issues) add('创建任务', facts.issues)
+  if (facts.merges) add('执行合并 PR', facts.merges)
   return {
     year: facts.year, nickname, title, decor: report.decor[title.quality], stats, radar,
     medals: representative.filter(a => a.unlocked).slice(0, 3), theme, format,

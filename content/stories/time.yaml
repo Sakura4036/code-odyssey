@@ -64,9 +64,9 @@
   min: 7
   affinity: marathon
   variants:
-    - '有那么一段，连续 {count} 天都有提交。'
-    - '日历上有 {count} 个提交日手拉着手，中间没断过。'
-    - '连翻 {count} 天日历，每一页都能找到提交。'
+    - '有那么一段，连续 {count} 天都有贡献。'
+    - '日历上有 {count} 个活跃日手拉着手，中间没断过。'
+    - '连翻 {count} 天日历，每一页都能找到贡献。'
 
 - id: active-months
   group: months
@@ -74,6 +74,6 @@
   min: 6
   affinity: navigator
   variants:
-    - '翻开这一年的日历，有 {count} 个月能找到提交。'
-    - '按月给提交归档，要用到 {count} 个文件夹。'
-    - '这一年的提交，散落在 {count} 个月里。'
+    - '翻开这一年的日历，有 {count} 个月能找到贡献。'
+    - '按月给贡献归档，要用到 {count} 个文件夹。'
+    - '这一年的贡献，散落在 {count} 个月里。'

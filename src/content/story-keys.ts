@@ -36,6 +36,8 @@ export const storyKeys = {
   'pure-delete': ['count'],
   'pure-add': ['count'],
   'year-net-zero': ['count'],
+  'issue-count': ['count'],
+  'merge-count': ['count'],
   'pr-count': ['count'],
   'merged-count': ['count'],
   'reviewed-count': ['count'],

@@ -36,7 +36,7 @@ const calendar: Chapter = {
       swatch.style.background = color
       return swatch
     }), '多')
-    key.setAttribute('aria-label', '颜色越亮，提交越多')
+    key.setAttribute('aria-label', '颜色越亮，贡献越多')
     const grid = el('div', 'calendar')
     grid.setAttribute('role', 'group')
     grid.setAttribute('aria-label', year + ' 年贡献日历，方向键切换日期')
@@ -48,17 +48,17 @@ const calendar: Chapter = {
     const labels = el('div', 'port-line', ...[1, 4, 7, 10, 12].map(month => el('span', '', pad(month) + ' 月')))
     const chart = el('div', 'chart port-calendar', el('div', 'port-line', output, key), grid, labels, tip)
     chart.dataset.local = ''
-    const levels = [...new Set(days.map(day => day.commits).filter(Boolean))].sort((a, b) => a - b)
-    const cells = days.map(({ date, commits }, i) => {
+    const levels = [...new Set(days.map(day => day.contributions).filter(Boolean))].sort((a, b) => a - b)
+    const cells = days.map(({ date, contributions }, i) => {
       const cell = el('button')
       cell.type = 'button'
       cell.tabIndex = -1
       cell.dataset.date = date
       cell.dataset.day = String(i)
-      const level = commits ? levels.length === 1 ? 5 : 1 + Math.round(4 * levels.indexOf(commits) / (levels.length - 1)) : 0
+      const level = contributions ? levels.length === 1 ? 5 : 1 + Math.round(4 * levels.indexOf(contributions) / (levels.length - 1)) : 0
       cell.style.backgroundColor = ramp[level]
       cell.style.setProperty('--delay', Math.floor((offset + i) / 7) * 8 + 'ms')
-      cell.setAttribute('aria-label', `${year} 年 ${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日　${count(commits)} 次提交`)
+      cell.setAttribute('aria-label', `${year} 年 ${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日　${count(contributions)} 次贡献`)
       return cell
     })
     for (let i = 0; i < offset; i++) grid.append(el('i'))
@@ -114,11 +114,11 @@ const calendar: Chapter = {
       if (event.key === 'Escape') tip.hidden = true
       move(event, cells, 7)
     })
-    const summary = stats([`${facts.streak} 天`, '最长连续'], [`${facts.peakMonth} 月`, '最忙月份'],
-      [count(facts.commits!) + ' 次', '全年提交'])
+    const summary = stats([`${facts.activeDays} 天`, '活跃天数'], [`${facts.streak} 天`, '最长连续'],
+      [`${facts.peakMonth} 月`, '最忙月份'])
     return el('article', 'port', el('div', 'kicker', '灯火港湾'),
-      el('h2', '', el('strong', '', facts.activeDays!), ' 天有提交'), chart, summary,
-      button('入夜', navigation.next, 'primary'))
+      el('h2', '', '年度贡献度 ', el('strong', '', count(facts.contributions!)), ' 次'), chart, summary,
+      button(hasClock(facts) ? '入夜' : '换乘列车', navigation.next, 'primary'))
   },
 }
 
@@ -145,7 +145,7 @@ const clock: Chapter = {
     const cells = hours.map((n, hour) => {
       const cell = button('', () => select(hour))
       cell.dataset.hr = String(hour)
-      cell.setAttribute('aria-label', `${pad(hour)}:00 – ${pad(hour + 1)}:00　${count(n)} 次`)
+      cell.setAttribute('aria-label', `${pad(hour)}:00 – ${pad(hour + 1)}:00　${count(n)} 次提交`)
       const bar = el('i')
       bar.style.height = (100 * n / max) + '%'
       cell.append(bar)
@@ -167,7 +167,13 @@ const clock: Chapter = {
   },
 }
 
+function hasClock(facts: Report['facts']) {
+  return !!facts.commits && facts.hours.length === 24 && facts.peakHour !== undefined
+}
+
 export function portChapters({ facts }: Report): Chapter[] {
-  if (!facts.commits || !facts.days.length || facts.hours.length !== 24) return []
-  return [calendar, clock]
+  const chapters = []
+  if (facts.contributions && facts.days.length && facts.activeDays && facts.streak && facts.peakMonth) chapters.push(calendar)
+  if (hasClock(facts)) chapters.push(clock)
+  return chapters
 }

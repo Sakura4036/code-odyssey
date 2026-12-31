@@ -61,9 +61,15 @@ test('npm start replays §3.3 and exports only display fields without replacing 
   assert.equal(nickname, 'fable')
   assert.match(version, /^\d+\.\d+\.\d+/)
   assert.equal(facts.year, 2026)
-  assert.deepEqual([facts.commits, facts.activeDays, facts.streak, facts.additions, facts.deletions,
-    facts.changes, facts.net], [2, 2, 2, 12, 11, 23, 1])
-  assert.deepEqual(facts.repositories.map((r: { commits: number }) => r.commits), [2, 1])
+  assert.deepEqual([facts.contributions, facts.commits, facts.mergeCommits, facts.issues, facts.pulls, facts.merges,
+    facts.reviews], [6, 3, 1, 1, 1, 1, 1])
+  assert.deepEqual([facts.activeDays, facts.streak, facts.additions, facts.deletions,
+    facts.changes, facts.net], [5, 5, 12, 11, 23, 1])
+  assert.deepEqual(facts.days.slice(0, 6).map((day: { contributions: number }) => day.contributions), [1, 1, 2, 1, 1, 0])
+  assert.equal(facts.hours.reduce((a: number, b: number) => a + b, 0), 3)
+  assert.deepEqual(facts.repositories.map((r: { commits: number }) => r.commits), [3, 1])
+  assert.match(first.text, /贡献度 6.*提交 3.*创建任务 1.*发起 PR 1.*执行合并 1/)
+  assert.match(first.text, /其中合并提交 1，增删 2\/2/)
   assert.doesNotMatch(raw, /PRIVATE_|"authorId"|"repoKeys"|"complete"|"failures"|"accounts"|"cache"/)
   assert.deepEqual(calls(), ['gitee details', 'github details'])
   for (const suffix of ['-2', '-3']) {
@@ -126,4 +132,27 @@ test('HTML alone opens by default and launcher failure preserves the next HTML a
   assert.ok(existsSync(file('-2')) && existsSync(html('-2')))
   assert.equal(existsSync(file()), false)
   assert.equal(readFileSync(html(), 'utf8'), original)
+})
+
+test('task-only and merge-only repositories produce reports without commit activity', posix, t => {
+  const { run, file } = fixture(t)
+  for (const scenario of ['task', 'merge']) {
+    const result = run(scenario)
+    assert.equal(result.status, 0, result.text)
+    const { facts } = JSON.parse(readFileSync(file(scenario === 'task' ? '' : '-2'), 'utf8'))
+    assert.deepEqual([facts.contributions, facts.commits, facts.pulls, facts.activeDays, facts.streak], [1, 0, 0, 1, 1])
+    assert.deepEqual([facts.issues, facts.merges], scenario === 'task' ? [1, 0] : [0, 1])
+    assert.equal(facts.peakHour, undefined)
+    assert.equal(facts.additions, undefined)
+  }
+})
+
+test('unavailable tasks leave only a contribution lower bound when the complete PR list is kept', posix, t => {
+  const { run, file } = fixture(t)
+  const result = run('incomplete', 'done\ny\nkeep\n')
+  assert.equal(result.status, 0, result.text)
+  assert.match(result.text, /贡献度 至少 1.*创建任务 未知.*发起 PR 1/)
+  const { facts } = JSON.parse(readFileSync(file(), 'utf8'))
+  assert.deepEqual([facts.contributions, facts.issues, facts.pulls, facts.streak], [1, undefined, 1, undefined])
+  assert.deepEqual(facts.days, [])
 })

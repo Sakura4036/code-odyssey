@@ -17,25 +17,25 @@ const A: Commit = {
 const B = { ...A, sha: 'b'.repeat(40), authoredAt: '2026-01-02T01:00:00Z', stats: { additions: 2, deletions: 8 } }
 const github: Source = {
   repo: { platform: 'github', id: '10', fullName: 'team/alpha', defaultBranch: 'main', language: 'TypeScript' },
-  commits: [A, B], pulls: [], reviews: [], comments: [],
+  commits: [A, B], issues: [], pulls: [], merges: [], reviews: [], comments: [],
 }
 const gitee: Source = {
   repo: { platform: 'gitee', id: '8', fullName: 'lab/alpha', defaultBranch: 'master', language: 'Python' },
-  commits: [{ ...A, authorId: '2', stats: { additions: 12, deletions: 5 } }], pulls: [], reviews: [], comments: [],
+  commits: [{ ...A, authorId: '2', stats: { additions: 12, deletions: 5 } }], issues: [], pulls: [], merges: [], reviews: [], comments: [],
 }
 const group = [['github:10', 'gitee:8']]
 
 test('§3.3 global counts, calendar and independent platform and group projections', () => {
   const source = { ...github, commits: [
     B, A, A, { ...A, sha: 'c'.repeat(40), authoredAt: '2026-12-31T16:00:00Z' },
-    { ...B, sha: 'd'.repeat(40), parentCount: 2 }, { ...B, sha: 'e'.repeat(40), authorId: '2' },
+    { ...B, sha: 'e'.repeat(40), authorId: '2' },
   ] }
   const facts = analyze([source, gitee], session)
   assert.deepEqual(facts, analyze([gitee, source], session))
   const d = facts.display
   assert.deepEqual([d.commits, d.activeDays, d.streak, d.additions, d.deletions, d.changes, d.net], [2, 2, 2, 12, 11, 23, 1])
   assert.deepEqual(d.days.slice(0, 2), [
-    { date: '2026-01-01', commits: 1, repositories: 2 }, { date: '2026-01-02', commits: 1, repositories: 1 },
+    { date: '2026-01-01', contributions: 1, commits: 1, repositories: 2 }, { date: '2026-01-02', contributions: 1, commits: 1, repositories: 1 },
   ])
   assert.deepEqual([d.hours[0], d.hours[9], d.months[0]], [1, 1, 2])
   assert.deepEqual([d.peakDay, d.peakHour, d.peakMonth], ['2026-01-01', 0, 1])
@@ -205,4 +205,98 @@ test('D5 keeps the selected counts and their original URL together across source
     assert.deepEqual(first.urlsByRepo, { 'github:10': A.url, 'gitee:8': mirror.commits[0].url })
     assert.doesNotMatch(JSON.stringify(facts.display), /urlsByRepo|statsRepoKey|commit\//)
   }
+})
+
+const action = { platform: 'github' as const, repoId: '10', number: 7, userId: '1', at: '2026-01-03T01:00:00Z' }
+const mergeCommit = { ...A, sha: 'd'.repeat(40), parentCount: 2, authoredAt: action.at }
+
+test('R3 §3.3 counts merging, authoring and creating independently, never adds reviews or merge lines', () => {
+  const pull = { ...action, authorId: '1', createdAt: '2026-01-04T01:00:00Z', state: 'merged' as const }
+  const merge = { ...action, at: '2026-01-05T01:00:00Z' }
+  const review = { ...action, id: '9', number: 8, at: '2026-01-06T01:00:00Z', kind: 'review' as const }
+  const data = { ...github, commits: [B, A, mergeCommit, mergeCommit], issues: [action, action],
+    pulls: [pull, pull], merges: [merge, merge], reviews: [review] }
+  const facts = analyze([data, gitee], session)
+  assert.deepEqual(facts, analyze([gitee, data], session))
+  const d = facts.display
+  assert.deepEqual([d.contributions, d.commits, d.mergeCommits, d.issues, d.pulls, d.merges, d.merged, d.reviews], [6, 3, 1, 1, 1, 1, 1, 1])
+  assert.deepEqual([d.activeDays, d.streak, d.peakDay, d.peakMonth, d.changes, d.net], [5, 5, '2026-01-03', 1, 23, 1])
+  assert.deepEqual(d.days.slice(0, 6).map(row => [row.contributions, row.commits, row.repositories]),
+    [[1, 1, 2], [1, 1, 1], [2, 1, 1], [1, 0, 1], [1, 0, 1], [0, 0, 0]])
+  assert.equal(d.months.reduce((n, x) => n + x), 6)
+  assert.equal(d.hours.reduce((n, x) => n + x), 3)
+  assert.equal(facts.complete.lines, true)
+  assert.equal(facts.commits.at(-1)?.stats, undefined)
+  assert.deepEqual(d.platforms.map(row => [row.contributions, row.activeDays]), [[6, 5], [1, 1]])
+  const grouped = analyze([gitee, data], session, group).display
+  assert.equal(grouped.repositories[0].contributions, 6)
+  assert.equal(grouped.days[0].repositories, 1)
+  assert.equal(grouped.contributions, d.contributions)
+})
+
+test('only issues, or executing a prior-year PR merge, need no commits or review coverage', () => {
+  const issue = { ...action, platform: 'gitee' as const, repoId: '8', userId: '2', number: 'H74X', at: A.authoredAt }
+  const source = { ...gitee, commits: [], issues: [issue, issue, { ...issue, at: '2025-12-31T15:59Z', number: 'A' },
+    { ...issue, at: '2026-12-31T16:00Z', number: 'B' }, { ...issue, userId: '3', number: 'C' }], reviews: undefined }
+  const onlyIssues = analyze([source], session)
+  assert.equal(onlyIssues.complete.contributions, true)
+  assert.deepEqual([onlyIssues.display.contributions, onlyIssues.display.peakDay, onlyIssues.display.streak], [1, '2026-01-01', 1])
+  assert.deepEqual(onlyIssues.display.hours, [])
+  assert.equal(onlyIssues.display.peakHour, undefined)
+  const other = { ...github, commits: [], merges: [action, { ...action, repoId: '11' }, { ...action, platform: 'gitee' as const }],
+    pulls: [{ ...action, authorId: '1', createdAt: '2025-03-03T00:00:00Z', state: 'merged' as const }] }
+  const d = analyze([source, other], session).display
+  assert.deepEqual([d.contributions, d.merges, d.pulls, d.merged, d.streak, d.commits], [2, 1, 0, 0, 1, 0])
+  assert.equal(d.repositories.length, 2)
+  assert.equal(d.repositories[0].name, other.repo.fullName)
+})
+
+test('unknown contribution categories hide inferred peaks but preserve complete commit clock and known lower bounds', () => {
+  for (const field of ['issues', 'merges', 'pulls'] as const) {
+    const partial = analyze([{ ...github, [field]: undefined }], session)
+    assert.equal(partial.complete.contributions, false)
+    const d = partial.display
+    assert.equal(d[field], undefined)
+    assert.deepEqual([d.contributions, d.activeDays, d.streak, d.peakDay, d.peakMonth, d.peakHour], [2, 2, undefined, undefined, undefined, 0])
+    assert.deepEqual([d.days, d.months], [[], []])
+    assert.equal(d.hours.reduce((a, b) => a + b), 2)
+    const empty = analyze([{ ...github, [field]: undefined, commits: [] }], session).display
+    assert.equal(empty.contributions, undefined)
+    assert.equal(empty.activeDays, undefined)
+  }
+})
+
+test('repository ranking and platform totals use independent event identities across grouped sources', () => {
+  const issue = { ...action, platform: 'gitee' as const, repoId: '8', userId: '2' }
+  const data = { ...gitee, issues: [issue, { ...issue, number: '7' }, { ...issue, number: 'X' }], merges: [issue] }
+  const other = { ...github, issues: [action] }
+  const d = analyze([other, data], session).display
+  assert.deepEqual(d.repositories.map(r => [r.name, r.contributions]), [['lab/alpha', 4], ['team/alpha', 3]])
+  const grouped = analyze([other, data], session, group).display
+  assert.deepEqual([grouped.issues, grouped.merges, grouped.contributions, grouped.repositories[0].contributions], [3, 1, 6, 6])
+  const only = analyze([data], session).display
+  assert.equal(only.contributions, 4)
+  assert.doesNotMatch(JSON.stringify(only), /github|team\/alpha|userId|repoId/)
+})
+
+test('a merge SHA alone gives a complete clock and no lines, and is independent of PR status or merge actor', () => {
+  const data = { ...github, commits: [mergeCommit, { ...mergeCommit, stats: undefined }] }
+  const { display: d, complete } = analyze([data], session)
+  assert.deepEqual([d.contributions, d.commits, d.mergeCommits, d.pulls, d.merges, d.merged], [1, 1, 1, 0, 0, 0])
+  assert.deepEqual([d.changes, d.additions, d.deletions, d.net], [undefined, undefined, undefined, undefined])
+  assert.equal(complete.lines, true)
+  assert.equal(d.hours[9], 1)
+  const pull = { ...action, authorId: '1', createdAt: action.at, state: 'merged' as const }
+  const issued = analyze([{ ...github, commits: [], pulls: [pull], merges: [
+    { ...action, userId: '2' }, { ...action, at: '2026-12-31T16:00:00Z' },
+  ] }], session).display
+  assert.deepEqual([issued.contributions, issued.merged, issued.merges, issued.mergeCommits], [1, 1, 0, 0])
+})
+
+test('only reviews are valid collaboration but do not create contribution dates or commit activity', () => {
+  const review = { ...action, id: '9', kind: 'review' as const }
+  const { display: d } = analyze([{ ...github, commits: [], reviews: [review] }], session)
+  assert.deepEqual([d.contributions, d.activeDays, d.reviewedPulls, d.repositories.length], [0, 0, 1, 1])
+  assert.deepEqual([d.days, d.months, d.hours], [[], [], []])
+  assert.deepEqual([d.peakDay, d.peakMonth, d.peakHour], [undefined, undefined, undefined])
 })

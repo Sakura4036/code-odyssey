@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Platform } from '../../src/cli/args.js'
 import type { Session } from '../../src/cli/session.js'
-import { collectCollaboration } from '../../src/collect/collaboration.js'
+import { collectCollaboration, collectCore } from '../../src/collect/collaboration.js'
 import { type api, ApiError } from '../../src/providers/process.js'
 
 const before = '2025-12-31T15:59:59Z'
@@ -10,9 +10,17 @@ const start = '2025-12-31T16:00:00Z'
 const after = '2026-12-31T16:00:00Z'
 const user = { id: 7 }
 const other = { id: 8 }
-const pull = { number: 10, user: other, created_at: before, state: 'closed', merged_at: start }
+const pull = { number: 10, user: other, created_at: before, state: 'closed', merged_at: start, merged_by: other }
 
-function collect(platform: Platform, respond: (path: string, signal?: AbortSignal) => unknown, signal?: AbortSignal) {
+function collect(
+  platform: Platform, respond: (path: string, signal?: AbortSignal) => unknown, signal?: AbortSignal,
+  config: {
+    core?: boolean
+    fields?: Parameters<typeof collectCollaboration>[6]
+    issues?: (path: string) => unknown
+    interrupted?: Parameters<typeof collectCollaboration>[5]
+  } = {},
+) {
   const account = { id: '7', login: 'fern', platform }
   const repo = { platform, id: '42', fullName: 'lab/demo', defaultBranch: 'main' }
   const session: Session = {
@@ -22,15 +30,20 @@ function collect(platform: Platform, respond: (path: string, signal?: AbortSigna
   }
   const request: typeof api = async <T>(source: Platform, path: string, options?: { signal?: AbortSignal }) => {
     assert.equal(source, platform)
+    if (path.startsWith('/repos/lab/demo/issues?')) return (config.issues ? await config.issues(path) : []) as T
     assert.ok(path.startsWith('/repos/lab/demo/pulls'))
     return await respond(path.slice('/repos/lab/demo/pulls'.length), options?.signal) as T
   }
-  return collectCollaboration(repo, account, session, request, signal)
+  if (config.core) return collectCore(repo, account, session, request, signal, config.interrupted)
+  return collectCollaboration(repo, account, session, request, signal, config.interrupted, config.fields)
 }
 
 test('own pulls use creation year and current state, never query reviews on own PRs', async () => {
   for (const platform of ['github', 'gitee'] as const) {
     const result = await collect(platform, path => {
+      if (platform === 'gitee' && path.endsWith('/operate_logs')) {
+        return [{ id: 1, action_type: 'merged_pr', user: other, created_at: start }]
+      }
       assert.equal(path, '?state=all&per_page=100&page=1')
       return [
         { ...pull, user },
@@ -116,7 +129,7 @@ test('repeated full page is not a successful end, partial overlap deduplicates',
     assert.doesNotMatch(path, /page=3/)
     return page
   })
-  assert.deepEqual(repeated, { failures: { pulls: 'invalid', reviews: 'invalid', comments: 'invalid' } })
+  assert.deepEqual(repeated, { issues: [], failures: { pulls: 'invalid', merges: 'invalid', reviews: 'invalid', comments: 'invalid' } })
   const complete = await collect('github', path => path.endsWith('page=1')
     ? page : [page[99], { ...page[99], number: 101 }])
   assert.equal(complete.pulls?.length, 101)
@@ -157,7 +170,7 @@ test('Gitee needs independent line evidence even when the endpoint is filtered',
     const result = await collect('gitee', path => {
       if (path.startsWith('?')) return [pull, { ...pull, user, number: 11, created_at: start }]
       if (path.includes('/comments')) return [comment]
-      return [{ ...base, action_type: 'check_pass' }]
+      return [{ ...base, action_type: 'check_pass' }, { ...base, id: 2, action_type: 'merged_pr' }]
     })
     assert.deepEqual(result.failures, { comments: 'invalid' })
     assert.equal(result.comments, undefined)
@@ -182,7 +195,117 @@ test('missing Gitee operation type leaves formal review unknown, preserving conf
       { ...base, id: 8, line: 12, commit_id: 'a'.repeat(40) },
     ]
   })
-  assert.deepEqual(result.failures, { reviews: 'invalid' })
+  assert.deepEqual(result.failures, { reviews: 'invalid', merges: 'invalid' })
   assert.equal(result.reviews, undefined)
   assert.deepEqual(result.comments?.map(c => c.id), ['1', '2', '3', '4', '8'])
+})
+
+test('issues paginate independently, excluding PRs and filtering author, local year and cutoff', async () => {
+  for (const platform of ['github', 'gitee'] as const) {
+    const issue = { number: platform === 'github' ? 101 : 'I9ABC', user, created_at: start, body: 'private' }
+    const page = Array.from({ length: 100 }, (_, index) => ({ ...issue, number: index + 1, user: other }))
+    const result = await collect(platform, () => [], undefined, {
+      issues: path => {
+        if (path === '/repos/lab/demo/issues?state=all&per_page=100&page=1') return page
+        assert.equal(path, '/repos/lab/demo/issues?state=all&per_page=100&page=2')
+        return [page[99], issue, issue, { ...issue, number: 102, pull_request: {} },
+          { ...issue, number: 103, created_at: before }, { ...issue, number: 104, created_at: '2026-12-30T12:00:00Z' }]
+      },
+    })
+    assert.deepEqual(result.issues, [{ platform, repoId: '42', number: issue.number, userId: '7', at: start }])
+    assert.deepEqual(result.failures, {})
+  }
+})
+
+test('core counts actual GitHub mergers by merge date, fetching only missing evidence', async () => {
+  const paths: string[] = []
+  const result = await collect('github', path => {
+    paths.push(path)
+    if (path.startsWith('?state=')) return [
+      { ...pull, merged_by: undefined }, { ...pull, merged_by: undefined },
+      { ...pull, number: 11, user, created_at: start, merged_by: other },
+      { ...pull, number: 12, user, created_at: start, merged_by: user },
+      { ...pull, number: 13, merged_at: before },
+      { ...pull, number: 14, merged_at: after },
+      { ...pull, number: 15, user, created_at: start, merged_at: after },
+    ]
+    assert.equal(path, '/10')
+    return { ...pull, merged_by: user }
+  }, undefined, { core: true })
+  assert.deepEqual(paths, ['?state=all&per_page=100&page=1', '/10'])
+  assert.deepEqual(result.pulls?.map(p => p.number), [11, 12, 15])
+  assert.deepEqual(result.merges, [10, 12].map(number => ({ platform: 'github', repoId: '42', number, userId: '7', at: start })))
+  assert.deepEqual(Object.keys(result).sort(), ['failures', 'issues', 'merges', 'pulls'])
+  assert.deepEqual(result.failures, {})
+})
+
+test('Gitee merged_pr is independent of the author and shares one log fetch with reviews', async () => {
+  for (const core of [false, true]) {
+    const logs: string[] = []
+    const at = '2026-01-03T15:00:00Z'
+    const result = await collect('gitee', path => {
+      if (path.startsWith('?state=')) return [
+        pull, pull, { ...pull, number: 11, user, created_at: start },
+        { ...pull, number: 12, user, created_at: start }, { ...pull, number: 13, user, merged_at: before },
+      ]
+      if (path.startsWith('/10/comments?') && !core) return []
+      assert.match(path, /^\/(10|11|12)\/operate_logs$/)
+      logs.push(path)
+      const merge = { id: 4, action_type: 'merged_pr', user: path.startsWith('/11/') ? other : user, created_at: at }
+      return [merge, merge, { ...merge, id: 5, action_type: 'check_pass' }]
+    }, undefined, { core })
+    assert.deepEqual(logs.sort(), ['/10/operate_logs', '/11/operate_logs', '/12/operate_logs'])
+    assert.deepEqual(result.merges, [10, 12].map(number => ({ platform: 'gitee', repoId: '42', number, userId: '7', at })))
+    assert.deepEqual(result.pulls?.map(p => p.number), [11, 12])
+    assert.deepEqual(result.reviews?.map(e => e.number), core ? undefined : [10])
+    assert.deepEqual(result.failures, {})
+  }
+})
+
+test('missing merger evidence cannot discard verified PRs, issues or unrelated reviews', async () => {
+  for (const platform of ['github', 'gitee'] as const) {
+    const result = await collect(platform, path => {
+      if (path.startsWith('?')) return [{ ...pull, merged_by: null }, { ...pull, number: 11, created_at: start, user }]
+      if (path.endsWith('/operate_logs')) {
+        return [{ action_type: 'merged_pr', created_at: start }, { id: 6, action_type: 'check_pass', user, created_at: start }]
+      }
+      if (path.includes('/reviews?')) return [review]
+      if (path.includes('/comments?')) return [line]
+      if (path === '/10') return { ...pull, merged_by: null }
+      assert.fail(path)
+    }, undefined, { issues: () => [{ number: 11, user, created_at: start }] })
+    assert.deepEqual(result.failures, { merges: 'invalid' })
+    assert.equal(result.merges, undefined)
+    assert.deepEqual(result.issues?.map(item => item.number), [11])
+    assert.deepEqual(result.pulls?.map(item => item.number), [11])
+    assert.deepEqual(result.reviews?.map(item => item.number), [10])
+    assert.deepEqual(result.comments?.map(item => item.number), [10])
+  }
+})
+
+test('issue page failure drops only issues and an issues-only retry never reads PRs', async () => {
+  const result = await collect('gitee', () => [], undefined, { issues: path => {
+    if (path.endsWith('&page=2')) throw new ApiError('timeout')
+    return Array.from({ length: 100 }, (_, i) => ({ number: 'I' + i, user, created_at: start }))
+  } })
+  assert.deepEqual(result, { pulls: [], merges: [], reviews: [], comments: [], failures: { issues: 'timeout' } })
+  const retry = await collect('gitee', path => assert.fail(path), undefined, { fields: ['issues'], issues: () => [] })
+  assert.deepEqual(retry, { issues: [], failures: {} })
+})
+
+test('core interruption during merge verification preserves complete issue and initiated PR lists', async () => {
+  let saved
+  await assert.rejects(collect('gitee', path => {
+    if (path.startsWith('?state=')) return [{ ...pull, user, created_at: start }]
+    assert.equal(path, '/10/operate_logs')
+    throw new ApiError('blocked')
+  }, undefined, {
+    core: true,
+    issues: () => [{ number: 'I1', user, created_at: start }],
+    interrupted: data => { saved = data },
+  }), { code: 'blocked' })
+  assert.deepEqual(saved, {
+    issues: [{ platform: 'gitee', repoId: '42', number: 'I1', userId: '7', at: start }],
+    pulls: [{ platform: 'gitee', repoId: '42', number: 10, authorId: '7', createdAt: start, state: 'merged' }],
+  })
 })

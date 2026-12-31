@@ -33,14 +33,14 @@ test('leap-year calendar reads all 366 days, descending to the last cell and mov
   await leapDay.hover()
   const tip = page.locator('#daytip')
   assert.equal(await tip.isVisible(), true)
-  assert.match(await tip.innerText(), /2024 年 2 月 29 日\s+3 次提交/)
+  assert.match(await tip.innerText(), /2024 年 2 月 29 日\s+3 次贡献/)
   await leapDay.focus()
   await page.keyboard.press('ArrowRight')
-  assert.match(await tip.innerText(), /2024 年 3 月 7 日\s+0 次提交/)
+  assert.match(await tip.innerText(), /2024 年 3 月 7 日\s+0 次贡献/)
   await page.keyboard.press('End')
   await page.keyboard.press('ArrowDown')
   assert.equal(await days.last().evaluate(el => el === document.activeElement), true)
-  assert.match(await tip.innerText(), /2024 年 12 月 31 日\s+5 次提交/)
+  assert.match(await tip.innerText(), /2024 年 12 月 31 日\s+5 次贡献/)
   await page.keyboard.press('Home')
   await page.keyboard.press('ArrowUp')
   assert.equal(await days.first().evaluate(el => el === document.activeElement), true)
@@ -71,7 +71,7 @@ test('unfinished year leaves future cells blank and touch drag changes only the 
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [await point('02-29')] })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await page.waitForSelector('[data-date="2024-02-29"][aria-pressed=true]')
-  assert.match(await page.locator('.port-calendar output').textContent() ?? '', /2 月 29 日\s+3 次提交/)
+  assert.match(await page.locator('.port-calendar output').textContent() ?? '', /2 月 29 日\s+3 次贡献/)
   assert.equal(await page.locator('#stage').getAttribute('data-chapter'), 'calendar')
   assert.deepEqual(errors, [])
 })
@@ -105,5 +105,42 @@ test('collaboration alone has no calendar or clock in the route', async t => {
   assert.equal(await page.locator('[data-target=calendar], [data-target=clock]').count(), 0)
   await page.locator('#launch').click()
   assert.equal(await page.locator('#stage').getAttribute('data-chapter'), 'repos')
+  assert.deepEqual(errors, [])
+})
+
+test('四类贡献点亮日历，同日合并和任务计两次，只有提交计入时钟', async t => {
+  const { session, sources: [source] } = profile('sparse')
+  const event = { platform: source.repo.platform, repoId: source.repo.id, userId: '701', number: 1 }
+  const at = (day: number) => '2026-01-0' + day + 'T13:00:00+08:00'
+  const commit = source.commits![0]
+  source.commits = [1, 2, 3].map(day => ({
+    ...commit, sha: String(day).repeat(40), authoredAt: at(day), parentCount: day === 3 ? 2 : 1,
+  }))
+  source.commits.push(source.commits[2])
+  source.issues = [{ ...event, at: at(3) }]
+  source.pulls = [{ platform: event.platform, repoId: event.repoId, number: 1, authorId: '701', createdAt: at(4), state: 'merged' }]
+  source.merges = [{ ...event, at: at(5) }]
+  source.reviews = [{ ...event, number: 2, at: at(6), id: '88', kind: 'review' }]
+  const { page, errors } = await offline(t, createReport(analyze([source], session), session))
+  await page.locator('#launch').click()
+  const stage = page.locator('#stage')
+  assert.match(await stage.locator('h2').innerText(), /年度贡献度\s+6 次/)
+  assert.deepEqual(await stage.locator('.port-stats b').allTextContents(), ['5 天', '5 天', '1 月'])
+  assert.match(await stage.locator('output').innerText(), /1 月 3 日\s+2 次贡献/)
+  await page.locator('[data-date="2026-01-06"]').hover()
+  assert.match(await page.locator('#daytip').innerText(), /0 次贡献/)
+  await stage.locator('.primary').click()
+  assert.match(await stage.locator('output').innerText(), /13:00 – 14:00\s+3 次提交/)
+  assert.deepEqual(errors, [])
+})
+
+test('缺失任务列表时无贡献日历但仍有完整的提交时钟', async t => {
+  const { session, sources } = profile('sparse')
+  sources[0].issues = undefined
+  sources[0].merges = []
+  const { page, errors } = await offline(t, createReport(analyze(sources, session), session))
+  assert.equal(await page.locator('[data-target=calendar]').count(), 0)
+  await page.locator('#launch').click()
+  assert.equal(await page.locator('#stage').getAttribute('data-chapter'), 'clock')
   assert.deepEqual(errors, [])
 })

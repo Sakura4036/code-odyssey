@@ -21,7 +21,7 @@ function source(count: number, hour = 2, id = '1'): Source {
       authoredAt: new Date(Date.UTC(2026, 0, i + 1, hour)).toISOString(),
       title: 'a change', url: 'https://example.invalid/',
     })),
-    pulls: [], reviews: [], comments: [],
+    issues: [], merges: [], pulls: [], reviews: [], comments: [],
   }
 }
 
@@ -71,8 +71,8 @@ test('pure collaboration can be selected by PR or line review; unavailable signa
   const proposed = personality(analyze([{ ...base, pulls: [pull], commits: undefined }], session))
   assert.equal(proposed.primary.id, 'messenger')
   assert.equal(proposed.radar[0], null)
-  assert.deepEqual(proposed.traits, [proposed.primary.description])
-  assert.ok(!proposed.scores.find(item => item.id === 'voyager')?.eligible)
+  assert.equal(proposed.traits.length, 2)
+  assert.ok(proposed.scores.find(item => item.id === 'voyager')?.eligible)
   const inaccessible = personality(analyze([{ ...source(1), pulls: undefined, reviews: undefined, comments: undefined }], session))
   assert.equal(inaccessible.radar[3], null)
 })

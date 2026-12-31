@@ -5,8 +5,8 @@
   affinity: ranger
   variants:
     - '把提交和协作都算上，你在 {count} 个仓库留下了足迹。'
-    - '你的年度贡献地图上，标着 {count} 个仓库。'
-    - '沿着贡献记录走一圈，会经过 {count} 个仓库。'
+    - '你的年度项目地图上，标着 {count} 个仓库。'
+    - '沿着项目记录走一圈，会经过 {count} 个仓库。'
 
 - id: many-languages
   group: languages
@@ -22,9 +22,9 @@
   group: platforms
   weight: 4
   variants:
-    - 'GitHub 和 Gitee 两边，都有你的贡献记录。'
+    - 'GitHub 和 Gitee 两边，都有你的活动记录。'
     - '翻开 GitHub，再翻开 Gitee，两边都能找到你的足迹。'
-    - '这一年的贡献地图上，GitHub 和 Gitee 都亮了。'
+    - '这一年的项目地图上，GitHub 和 Gitee 都亮了。'
 
 - id: project-day
   group: peak

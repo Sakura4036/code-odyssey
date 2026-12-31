@@ -28,7 +28,7 @@
 - id: badge-05
   kind: achievement
   name: 一周七色
-  description: 至少有 7 天留下了提交。
+  description: 至少有 7 天留下了贡献。
   clue: 点亮七个日格，不要求相连。
   rarity: common
   gates:
@@ -37,7 +37,7 @@
 - id: badge-06
   kind: achievement
   name: 百日印章
-  description: 至少有 100 天留下了提交。
+  description: 至少有 100 天留下了贡献。
   clue: 把活跃日攒到三位数。
   rarity: rare
   gates:
@@ -46,7 +46,7 @@
 - id: badge-07
   kind: achievement
   name: 常青树
-  description: 一整年里至少有 300 天留下了提交。
+  description: 一整年里至少有 300 天留下了贡献。
   clue: 尝试点亮三百个日格。
   rarity: legendary
   gates:
@@ -55,7 +55,7 @@
 - id: badge-08
   kind: achievement
   name: 三连音
-  description: 连续 3 天都有提交。
+  description: 连续 3 天都有贡献。
   clue: 让三个相邻的日格亮起来。
   rarity: common
   gates:
@@ -64,7 +64,7 @@
 - id: badge-09
   kind: achievement
   name: 两周不断线
-  description: 连续提交至少 14 天。
+  description: 连续至少 14 天都有贡献。
   clue: 把两整周的日格连起来。
   rarity: rare
   gates:
@@ -73,7 +73,7 @@
 - id: badge-10
   kind: achievement
   name: 四季来信
-  description: 每个月都留下了提交。
+  description: 每个月都留下了贡献。
   clue: 让十二个月都收到你的消息。
   rarity: epic
   gates:
@@ -127,8 +127,8 @@
 - id: badge-16
   kind: achievement
   name: 双城记
-  description: 在至少两个仓库留下了贡献。
-  clue: 在另一个仓库提交或参与 PR。
+  description: 在至少两个仓库留下了足迹。
+  clue: 再去一个仓库留下足迹。
   rarity: common
   gates:
     - metric: repositories
@@ -145,8 +145,8 @@
 - id: badge-18
   kind: achievement
   name: 远航图
-  description: 至少 20 个仓库留下了你的贡献。
-  clue: 让有贡献的仓库数达到二十。
+  description: 至少 20 个仓库留下了你的足迹。
+  clue: 让参与的仓库数达到二十。
   rarity: legendary
   gates:
     - metric: repositories

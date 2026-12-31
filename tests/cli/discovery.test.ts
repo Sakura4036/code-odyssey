@@ -32,7 +32,8 @@ function fixture(t: TestContext, routes: Record<string, unknown>) {
       if (query.includes('nodes(ids:')) {
         if (query.includes('SKIP') || !query.includes('VIEWER') || !query.includes('history(first:5')) process.exit(1)
         key = 'history'
-      } else if (!query.includes('pullRequests(first:100') || !query.includes('2024-12-31T16:00:00') || !query.includes('2025-12-31T15:59:59')) process.exit(1)
+      } else if (!query.includes('issueContributionsByRepository(maxRepositories:100)')) process.exit(1)
+      else if (!query.includes('pullRequests(first:100') || !query.includes('2024-12-31T16:00:00') || !query.includes('2025-12-31T15:59:59')) process.exit(1)
     }
     if (!(key in routes)) process.exit(1)
     console.log(JSON.stringify(routes[key]))
@@ -47,7 +48,7 @@ function repo(id: number) {
 test('review-only GitHub contribution survives merging two pages of accessible repositories', posix, async t => {
   fixture(t, {
     graphql: { data: { viewer: { contributionsCollection: {
-      commitContributionsByRepository: [], pullRequestContributionsByRepository: [],
+      commitContributionsByRepository: [], issueContributionsByRepository: [], pullRequestContributionsByRepository: [],
       pullRequestReviewContributionsByRepository: [{ repository: {
         databaseId: 101, nameWithOwner: 'owl/r101', defaultBranchRef: { name: 'main' },
       } }],
@@ -59,6 +60,38 @@ test('review-only GitHub contribution survives merging two pages of accessible r
   assert.equal(result.complete, true)
   assert.equal(result.candidates.length, 101)
   assert.deepEqual(result.candidates.filter(c => c.evidence === 'year').map(c => c.id), ['101'])
+})
+
+test('GitHub discovers an issue-only repository and explains the limits of candidate discovery', posix, async t => {
+  fixture(t, {
+    graphql: { data: { viewer: { databaseId: 42, contributionsCollection: {
+      commitContributionsByRepository: [], pullRequestContributionsByRepository: [], pullRequestReviewContributionsByRepository: [],
+      issueContributionsByRepository: [{ repository: {
+        databaseId: 8, nameWithOwner: 'owl/r8', defaultBranchRef: { name: 'main' },
+      } }],
+    } } } },
+    '/user/repos?per_page=100&page=1': [],
+  })
+  const result = await discover(github, session, signal)
+  assert.equal(result.complete, true)
+  assert.deepEqual(result.candidates.map(c => [c.id, c.evidence]), [['8', 'year']])
+  assert.match(result.warnings.join(' '), /任务.*100/)
+  assert.match(result.warnings.join(' '), /合并.*手动/)
+})
+
+test('missing GitHub issue data leaves discovery incomplete while preserving other evidence', posix, async t => {
+  fixture(t, {
+    graphql: { data: { viewer: { databaseId: 42, contributionsCollection: {
+      commitContributionsByRepository: [], pullRequestReviewContributionsByRepository: [],
+      pullRequestContributionsByRepository: [{ repository: {
+        databaseId: 1, nameWithOwner: 'owl/r1', defaultBranchRef: { name: 'main' },
+      } }],
+    } } } },
+    '/user/repos?per_page=100&page=1': [],
+  })
+  const result = await discover(github, session, signal)
+  assert.equal(result.complete, false)
+  assert.equal(result.candidates[0]?.evidence, 'year')
 })
 
 test('only qualifying Gitee events by this actor inside the frozen year promote candidates', posix, async t => {
@@ -114,6 +147,7 @@ test('Gitee repositories without a default branch are counted and skipped', posi
 test('fork metadata survives both contribution-only discovery and list merges', posix, async t => {
   fixture(t, {
     graphql: { data: { viewer: { contributionsCollection: {
+      issueContributionsByRepository: [],
       commitContributionsByRepository: [1, 2].map(id => ({ repository: {
         databaseId: id, nameWithOwner: 'owl/r' + id, defaultBranchRef: { name: 'main' },
         isFork: true, parent: { databaseId: 9 }, primaryLanguage: { name: 'Go' },
@@ -131,6 +165,7 @@ test('fork metadata survives both contribution-only discovery and list merges', 
 test('rejects unsafe branch names from both discovery and manual verification', posix, async t => {
   fixture(t, {
     graphql: { data: { viewer: { contributionsCollection: {
+      issueContributionsByRepository: [],
       commitContributionsByRepository: [{ repository: {
         databaseId: 1, nameWithOwner: 'owl/r1', defaultBranchRef: { name: 'main\u202E' },
       } }],
@@ -156,7 +191,7 @@ test('GitHub supplements private PRs and batched author history without querying
     graphql: { data: { viewer: {
       id: 'VIEWER', databaseId: 42,
       contributionsCollection: {
-        commitContributionsByRepository: [], pullRequestContributionsByRepository: [], pullRequestReviewContributionsByRepository: [],
+        commitContributionsByRepository: [], issueContributionsByRepository: [], pullRequestContributionsByRepository: [], pullRequestReviewContributionsByRepository: [],
       },
       pullRequests: { nodes: [{ createdAt: date, repository: {
         databaseId: 9, nameWithOwner: 'owl/r9', defaultBranchRef: { name: 'main' },
@@ -171,7 +206,7 @@ test('GitHub supplements private PRs and batched author history without querying
   })
   const result = await discover(github, { ...session, exclude: ['github:owl/R5'] }, signal, new Set(['6']))
   assert.equal(result.complete, true)
-  assert.deepEqual(result.candidates.filter(c => c.evidence === 'year').map(c => c.id).sort(), ['1', '9'])
+  assert.deepEqual(result.candidates.filter(c => c.evidence === 'year').map(c => c.id).sort(), ['1', '2', '9'])
 })
 
 test('a changed viewer stops discovery before attributing contribution evidence', posix, async t => {
@@ -184,7 +219,7 @@ test('missing history access preserves list candidates with unknown annual evide
     graphql: { data: { viewer: {
       id: 'VIEWER', databaseId: 42, pullRequests: { nodes: [] },
       contributionsCollection: {
-        commitContributionsByRepository: [], pullRequestContributionsByRepository: [], pullRequestReviewContributionsByRepository: [],
+        commitContributionsByRepository: [], issueContributionsByRepository: [], pullRequestContributionsByRepository: [], pullRequestReviewContributionsByRepository: [],
       },
     } } },
     '/user/repos?per_page=100&page=1': [{ ...repo(2), node_id: 'NODE2' }],

@@ -1,11 +1,15 @@
 import type { Platform } from '../cli/args.js'
 import type { Session } from '../cli/session.js'
-import type { Pull, ReviewEvent } from '../collect/collaboration.js'
+import type { ContributionEvent, Pull, ReviewEvent } from '../collect/collaboration.js'
 import type { Commit } from '../collect/commits.js'
 import type { Source } from '../collect/run.js'
 import { inYear } from '../collect/window.js'
 
 export interface Totals {
+  contributions?: number
+  issues?: number
+  merges?: number
+  mergeCommits?: number
   commits?: number
   activeDays?: number
   additions?: number
@@ -31,7 +35,7 @@ export interface DisplayFacts extends Totals {
   peakDay?: string
   peakMonth?: number
   peakHour?: number
-  days: { date: string, commits: number, repositories: number }[]
+  days: { date: string, contributions: number, commits: number, repositories: number }[]
   months: number[]
   hours: number[]
   repositories: (Totals & { name: string, platforms: Platform[], mainLanguages: string[] })[]
@@ -51,10 +55,12 @@ export interface FactCommit extends Commit {
 export interface Facts {
   display: DisplayFacts
   commits: FactCommit[]
+  issues: ContributionEvent[]
+  merges: ContributionEvent[]
   pulls: Pull[]
   reviews: ReviewEvent[]
   comments: ReviewEvent[]
-  complete: { commits: boolean, lines: boolean, pulls: boolean, reviews: boolean, comments: boolean }
+  complete: Record<'contributions' | 'issues' | 'merges' | 'commits' | 'lines' | 'pulls' | 'reviews' | 'comments', boolean>
   groups: string[][]
   repoNames: Record<string, string>
 }
@@ -103,17 +109,20 @@ function normalize(source: Source, session: Session): Source {
   const { repo } = source
   const account = session.accounts.find(a => a.platform === repo.platform)
   if (!account) throw new Error('缺少仓库对应的账号。')
-  const valid = (item: Pull | ReviewEvent) => item.platform === repo.platform && item.repoId === repo.id
+  const valid = (item: Pull | ContributionEvent) => item.platform === repo.platform && item.repoId === repo.id
+  const actions = (rows?: ContributionEvent[]) => rows?.filter(e =>
+    valid(e) && e.userId === account.id && inYear(e.at, session))
   const pulls = source.pulls?.filter(p => valid(p) && p.authorId === account.id && inYear(p.createdAt, session))
-  const mine = new Set(pulls?.map(p => p.number))
+  const mine = new Set(source.pulls?.filter(p => valid(p) && p.authorId === account.id).map(p => p.number))
   const events = (rows: ReviewEvent[] | undefined, kind: ReviewEvent['kind']) => rows?.filter(e =>
     valid(e) && e.kind === kind && e.userId === account.id && !mine.has(e.number) && inYear(e.at, session))
   const commits = source.commits?.filter(c =>
-    c.authorId === account.id && c.parentCount <= 1 && inYear(c.authoredAt, session))
-  return { repo, commits, pulls, reviews: events(source.reviews, 'review'), comments: events(source.comments, 'comment') }
+    c.authorId === account.id && inYear(c.authoredAt, session))
+  return { repo, commits, pulls, issues: actions(source.issues), merges: actions(source.merges),
+    reviews: events(source.reviews, 'review'), comments: events(source.comments, 'comment') }
 }
 
-function pullKey(event: Pull | ReviewEvent) {
+function itemKey(event: Pull | ContributionEvent) {
   return [event.platform, event.repoId, event.number].join(':')
 }
 
@@ -133,7 +142,7 @@ function aggregate(sources: Source[], membership: Map<string, string>, local: Re
     const language = source.repo.language?.trim() || ''
     for (const commit of source.commits ?? []) {
       const sha = commit.sha.toLowerCase()
-      const pair = commit.stats
+      const pair = commit.parentCount > 1 ? undefined : commit.stats
       const stats = pair && Number.isSafeInteger(pair.additions) && pair.additions >= 0 &&
         Number.isSafeInteger(pair.deletions) && pair.deletions >= 0 ? pair : undefined
       const existing = bySha.get(sha)
@@ -159,23 +168,47 @@ function aggregate(sources: Source[], membership: Map<string, string>, local: Re
   const commits = [...bySha.values()]
   for (const commit of commits) if (!commit.language) commit.language = '其他'
   const languages = [...new Set(commits.map(c => c.language).filter(name => name !== '其他'))].sort()
-  const pulls = unique(sources.flatMap(s => s.pulls ?? []), pullKey)
+  const issues = unique(sources.flatMap(s => s.issues ?? []), itemKey)
+  const merges = unique(sources.flatMap(s => s.merges ?? []), itemKey)
+  const pulls = unique(sources.flatMap(s => s.pulls ?? []), itemKey)
   const events = (type: 'reviews' | 'comments') =>
-    unique(sources.flatMap(s => s[type] ?? []), event => pullKey(event) + ':' + event.id)
+    unique(sources.flatMap(s => s[type] ?? []), event => itemKey(event) + ':' + event.id)
   const reviews = events('reviews')
   const comments = events('comments')
-  const reviewed = new Set([...reviews, ...comments].map(pullKey))
+  const reviewed = new Set([...reviews, ...comments].map(itemKey))
   const lines = commits.flatMap(c => c.stats ? [c.stats] : [])
+  const mergeCommits = commits.filter(c => c.parentCount > 1).length
+  const allCommits = sources.every(s => s.commits !== undefined)
+  const allIssues = sources.every(s => s.issues !== undefined)
+  const allMerges = sources.every(s => s.merges !== undefined)
+  const allPulls = sources.every(s => s.pulls !== undefined)
   const complete = {
-    commits: sources.every(s => s.commits !== undefined),
-    pulls: sources.every(s => s.pulls !== undefined),
+    contributions: allCommits && allIssues && allMerges && allPulls,
+    commits: allCommits, issues: allIssues, merges: allMerges, pulls: allPulls,
     reviews: sources.every(s => s.reviews !== undefined),
     comments: sources.every(s => s.comments !== undefined),
-    lines: sources.every(s => s.commits !== undefined) && lines.length === commits.length,
+    lines: allCommits && lines.length === commits.length - mergeCommits,
+  }
+  const dates = new Map<string, { contributions: number, commits: number, groups: Set<string> }>()
+  function mark(date: string, groups: string[], commit: boolean) {
+    const entry = dates.get(date) ?? { contributions: 0, commits: 0, groups: new Set<string>() }
+    entry.contributions++
+    if (commit) entry.commits++
+    for (const group of groups) entry.groups.add(group)
+    dates.set(date, entry)
+  }
+  for (const c of commits) mark(c.date, c.groupKeys, true)
+  for (const e of [...issues, ...pulls, ...merges]) {
+    const date = local('createdAt' in e ? e.createdAt : e.at).date
+    mark(date, [membership.get(e.platform + ':' + e.repoId)!], false)
   }
   const totals: Totals = {
+    contributions: confirmed(commits.length + issues.length + pulls.length + merges.length, complete.contributions),
+    issues: confirmed(issues.length, complete.issues),
+    merges: confirmed(merges.length, complete.merges),
+    mergeCommits: confirmed(mergeCommits, complete.commits),
     commits: confirmed(commits.length, complete.commits),
-    activeDays: confirmed(new Set(commits.map(c => c.date)).size, complete.commits),
+    activeDays: confirmed(dates.size, complete.contributions),
     languages,
     pulls: confirmed(pulls.length, complete.pulls),
     merged: confirmed(pulls.filter(p => p.state === 'merged').length, complete.pulls),
@@ -190,23 +223,19 @@ function aggregate(sources: Source[], membership: Map<string, string>, local: Re
     const deletions = lines.reduce((sum, pair) => sum + pair.deletions, 0)
     Object.assign(totals, { additions, deletions, net: additions - deletions, changes: additions + deletions })
   }
-  return { totals, commits, pulls, reviews, comments, complete }
+  return { totals, dates, commits, issues, merges, pulls, reviews, comments, complete }
 }
 
-function calendar({ commits, complete }: Pick<Facts, 'commits' | 'complete'>, year: number, asOf: string): Pick<DisplayFacts,
-  'days' | 'months' | 'hours' | 'streak' | 'peakDay' | 'peakMonth' | 'peakHour'> {
-  if (!complete.commits || !commits.length) return { days: [], months: [], hours: [] }
-  const months = Array<number>(Number(asOf.slice(5, 7))).fill(0)
+function clock({ commits, complete }: Pick<Facts, 'commits' | 'complete'>) {
+  if (!complete.commits || !commits.length) return { hours: [] }
   const hours = Array<number>(24).fill(0)
-  const dates = new Map<string, { count: number, groups: Set<string> }>()
-  for (const c of commits) {
-    const entry = dates.get(c.date) ?? { count: 0, groups: new Set<string>() }
-    entry.count++
-    for (const group of c.groupKeys) entry.groups.add(group)
-    dates.set(c.date, entry)
-    months[Number(c.date.slice(5, 7)) - 1]++
-    hours[c.hour]++
-  }
+  for (const c of commits) hours[c.hour]++
+  return { hours, peakHour: hours.indexOf(Math.max(...hours)) }
+}
+
+function calendar(dates: ReturnType<typeof aggregate>['dates'], complete: boolean, year: number, asOf: string) {
+  if (!complete || !dates.size) return { days: [], months: [] }
+  const months = Array<number>(Number(asOf.slice(5, 7))).fill(0)
   let streak = 0
   let current = 0
   let peak = 0
@@ -216,8 +245,9 @@ function calendar({ commits, complete }: Pick<Facts, 'commits' | 'complete'>, ye
   for (let ms = Date.UTC(year, 0, 1); ms <= end; ms += 86400000) {
     const date = new Date(ms).toISOString().slice(0, 10)
     const entry = dates.get(date)
-    const count = entry?.count ?? 0
-    days.push({ date, commits: count, repositories: entry?.groups.size ?? 0 })
+    const count = entry?.contributions ?? 0
+    months[Number(date.slice(5, 7)) - 1] += count
+    days.push({ date, contributions: count, commits: entry?.commits ?? 0, repositories: entry?.groups.size ?? 0 })
     current = count ? current + 1 : 0
     streak = Math.max(streak, current)
     if (count > peak) {
@@ -226,9 +256,8 @@ function calendar({ commits, complete }: Pick<Facts, 'commits' | 'complete'>, ye
     }
   }
   return {
-    days, months, hours, streak, peakDay,
+    days, months, streak, peakDay,
     peakMonth: months.indexOf(Math.max(...months)) + 1,
-    peakHour: hours.indexOf(Math.max(...hours)),
   }
 }
 
@@ -241,11 +270,11 @@ export function analyze(sources: Source[], session: Session, groups: string[][] 
   const { year, timezone } = session
   const cutoff = local(session.cutoff).date
   const asOf = cutoff.slice(0, 4) > String(year) ? `${year}-12-31` : cutoff
-  const { totals, ...events } = aggregate(normalized, membership, local)
+  const { totals, dates, ...events } = aggregate(normalized, membership, local)
   events.commits.sort((a, b) => Date.parse(a.authoredAt) - Date.parse(b.authoredAt) || a.sha.localeCompare(b.sha, 'en'))
   const repositories = grouped.flatMap(members => {
     const { totals } = aggregate(members, membership, local)
-    if (!totals.commits && !totals.pulls && !totals.reviewedPulls) return []
+    if (!totals.contributions && !totals.reviewedPulls) return []
     return [{
       ...totals,
       name: members.map(s => s.repo.fullName).join(' / '),
@@ -253,6 +282,7 @@ export function analyze(sources: Source[], session: Session, groups: string[][] 
       mainLanguages: [...new Set(members.flatMap(s => s.repo.language?.trim() ? [s.repo.language.trim()] : []))].sort(),
     }]
   })
+  repositories.sort((a, b) => (b.contributions ?? -1) - (a.contributions ?? -1))
   const platforms = [...new Set(normalized.map(s => s.repo.platform))].map(platform => {
     const members = normalized.filter(s => s.repo.platform === platform)
     return { platform, ...aggregate(members, membership, local).totals }
@@ -264,6 +294,7 @@ export function analyze(sources: Source[], session: Session, groups: string[][] 
     ...events,
     groups: grouped.map(members => members.map(key)),
     repoNames: Object.fromEntries(normalized.map(s => [key(s), s.repo.fullName])),
-    display: { year, timezone, asOf, ...totals, ...calendar(events, year, asOf), repositories, platforms, platformOverlap },
+    display: { year, timezone, asOf, ...totals, ...clock(events),
+      ...calendar(dates, events.complete.contributions, year, asOf), repositories, platforms, platformOverlap },
   }
 }

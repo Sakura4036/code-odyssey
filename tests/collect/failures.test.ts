@@ -58,7 +58,8 @@ test('D4 discards partial commit pages and keeps complete PR activity', async t 
   const { prompt, log } = setup(t, 'k')
   const rows = history(110)
   const [source] = await collect(session, [repo], prompt, fake((_, path) => {
-    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
     if (path.includes('/pulls?')) return [pull]
     if (path.endsWith('&page=1')) return rows.slice(0, 100)
     if (path.endsWith('&page=2')) throw new ApiError('oversize')
@@ -74,7 +75,8 @@ test('D4 keeps 1000 commits when only 950 pairs are observable', async t => {
   const { prompt, log } = setup(t, 'k')
   const rows = history(1000)
   const [source] = await collect(session, [repo], prompt, fake((_, path, options) => {
-    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
     if (path.includes('/pulls?')) return []
     if (path === 'graphql') {
       const fields = [...options!.query!.matchAll(/(c\d+):object\(oid:"([a-f0-9]+)"\)/g)]
@@ -103,12 +105,13 @@ test('manual retry addresses failed lists only, skip removes all data for that r
       return [pull]
     }
     if (path.includes('/skip/')) throw new ApiError('forbidden')
-    if (path.includes('/branches/')) {
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) {
       if (path.includes('/slow/') && ++attempts === 1) {
         await new Promise(resolve => setImmediate(resolve))
         throw new ApiError('oversize')
       }
-      return { commit: { sha: sha(0) } }
+      return [{ name: 'main', commit: { sha: sha(0) } }]
     }
     return [{ ...history(1)[0], author: null }]
   }))
@@ -129,7 +132,8 @@ test('login expiry stops just the affected platform and cannot offer a false rec
       throw new ApiError('auth')
     }
     if (path.includes('/pulls?')) return [{ ...pull, user: { id: 8 } }]
-    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
     return history(1)
   }))
   assert.equal(result.length, 1)
@@ -142,7 +146,8 @@ test('login expiry stops just the affected platform and cannot offer a false rec
 test('no contribution differs from unknown coverage and user cancellation', async t => {
   const { prompt, log } = setup(t, 's', 'q')
   const none = fake((_, path) => {
-    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
     return path.includes('/pulls?') ? [] : [{ ...history(1)[0], author: null }]
   })
   await assert.rejects(collect(session, [repo], prompt, none), /未发现有效贡献/)
@@ -155,7 +160,8 @@ test('no contribution differs from unknown coverage and user cancellation', asyn
 test('partial collaboration preserves independently complete categories', async t => {
   const { prompt } = setup(t, 'k')
   const [source] = await collect(session, [repo], prompt, fake((_, path) => {
-    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
     if (path.includes('/pulls?')) return [pull, { ...pull, number: 4, user: { id: 2 } }]
     if (path.includes('/reviews?')) throw new ApiError('forbidden')
     if (path.includes('/comments?')) return [{ id: 9, user: pull.user, created_at: pull.created_at, line: 3, path: 'demo.ts' }]
@@ -177,7 +183,8 @@ test('after a failed refresh only failed details are retried, preserving known z
   const { prompt } = setup(t, 'r')
   const queries: string[][] = []
   const [result] = await collect({ ...session, refresh: true }, [repo], prompt, fake((_, path, options) => {
-    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
     if (path.includes('/pulls?')) return []
     if (path !== 'graphql') return history(2)
     const fields = [...options!.query!.matchAll(/(c\d+):object\(oid:"([a-f0-9]+)"\)/g)]
@@ -201,7 +208,8 @@ test('login expiry during a second batch keeps the completed detail pairs', asyn
     if (message.includes('详情 40/41')) complete()
   }
   const [source] = await collect(session, [repo], prompt, fake(async (_, path, options) => {
-    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
     if (path.includes('/pulls?')) return []
     if (path !== 'graphql') return history(41)
     const fields = [...options!.query!.matchAll(/(c\d+):object\(oid:"([a-f0-9]+)"\)/g)]
@@ -222,7 +230,8 @@ test('login expiry during a second batch keeps the completed detail pairs', asyn
 test('Gitee interception after enumeration keeps complete PR and review data without retry', async t => {
   const { prompt, log } = setup(t, 'k')
   const dispatch = scheduledApi(fake(async (platform, path) => {
-    if (path.includes('/branches/')) return { commit: { sha: sha(0) } }
+    if (path.includes('/issues?')) return []
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
     if (platform === 'github') return path.includes('/pulls?') ? [pull] : [{ ...history(1)[0], author: null }]
     if (path.includes('/pulls?')) return [{ ...pull, user: { id: 8 } }, { ...pull, number: 4 }]
     if (path.includes('/operate_logs')) {
@@ -257,4 +266,28 @@ test('Gitee block during discovery does not continue activity probing or prevent
   assert.deepEqual(calls, ['gitee/user/repos?per_page=100&page=1', 'github/repos/team/one'])
   assert.deepEqual(repos.map(r => r.platform), ['github'])
   assert.match(log.join(' '), /gitee 仓库选择已停止/)
+})
+
+test('retrying only missing tasks keeps the completed PR lists and allows a task-only source', async t => {
+  const { prompt, log } = setup(t, 'r')
+  let issues = 0
+  let pulls = 0
+  const [source] = await collect(session, [repo], prompt, fake((_, path) => {
+    if (path.includes('/branches?')) return [{ name: 'main', commit: { sha: sha(0) } }]
+    if (path.includes('/commits?')) return [{ ...history(1)[0], author: null }]
+    if (path.includes('/issues?')) {
+      if (++issues === 1) throw new ApiError('forbidden')
+      return [{ number: 8, user: pull.user, created_at: pull.created_at }]
+    }
+    if (path.includes('/pulls?')) {
+      pulls++
+      return []
+    }
+    assert.fail(path)
+  }))
+  assert.equal(issues, 2)
+  assert.equal(pulls, 1)
+  assert.equal(source.issues?.[0].number, 8)
+  assert.deepEqual(source.merges, [])
+  assert.match(log.join(' '), /创建任务未知.*创建任务 1/)
 })

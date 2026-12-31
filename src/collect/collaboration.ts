@@ -24,11 +24,23 @@ export interface ReviewEvent extends PullKey {
   kind: 'review' | 'comment'
 }
 
+export interface ContributionEvent {
+  platform: Platform
+  repoId: string
+  number: number | string
+  userId: string
+  at: string
+}
+
+type Field = 'issues' | 'pulls' | 'merges' | 'reviews' | 'comments'
+
 export interface Collaboration {
+  issues?: ContributionEvent[]
+  merges?: ContributionEvent[]
   pulls?: Pull[]
   reviews?: ReviewEvent[]
   comments?: ReviewEvent[]
-  failures: Partial<Record<'pulls' | 'reviews' | 'comments', ApiError['code']>>
+  failures: Partial<Record<Field, ApiError['code']>>
 }
 
 interface RawPull {
@@ -38,6 +50,7 @@ interface RawPull {
   state: string
   merged_at?: string | null
   merged?: boolean
+  merged_by?: { id: unknown } | null
 }
 
 function stableId(value: unknown): string {
@@ -78,6 +91,28 @@ async function pages<T>(get: Get, path: string, visit: (row: T) => string, paged
     if (!paged || rows.length < 100) return
     if (seen.size === previous) throw new ApiError('invalid')
   }
+}
+
+interface RawIssue {
+  number: number | string
+  user?: { id: unknown }
+  created_at: string
+  pull_request?: unknown
+}
+
+async function issues(get: Get, repo: Repository, account: Account, session: Session) {
+  const result = new Map<string, ContributionEvent>()
+  await pages<RawIssue>(get, '/issues?state=all', row => {
+    const number = typeof row.number === 'string' && repo.platform === 'gitee'
+      ? row.number.trim() : Number(stableId(row.number))
+    if (!number || (typeof number === 'number' && !Number.isSafeInteger(number))) throw new ApiError('invalid')
+    const key = String(number)
+    if (row.pull_request != null || stableId(row.user?.id) !== account.id) return key
+    const at = time(row.created_at)
+    if (inYear(at, session)) result.set(key, { platform: repo.platform, repoId: repo.id, number, userId: account.id, at })
+    return key
+  })
+  return [...result.values()]
 }
 
 type Category = 'reviews' | 'comments'
@@ -128,7 +163,8 @@ async function events(
   const endpoint = logs ? 'operate_logs' : category === 'comments' && platform === 'gitee'
     ? 'comments?comment_type=diff_comment' : category
   const result = new Map<string, ReviewEvent>()
-  await pages<RawEvent>(get, `/${number}/${endpoint}`, row => {
+  await pages<RawEvent>(get, `/pulls/${number}/${endpoint}`, row => {
+    if (logs && row.action_type === 'merged_pr') return 'merged_pr'
     const id = stableId(row.id)
     const actor = row.user?.id == null ? undefined : stableId(row.user.id)
     if (actor && actor !== account.id) return id
@@ -144,80 +180,175 @@ async function events(
   return [...result.values()]
 }
 
+type MergeEvidence = Pick<RawPull, 'number' | 'merged_by' | 'merged_at'>
+
+async function githubMerger(get: Get, key: PullKey, row: MergeEvidence, account: Account, session: Session) {
+  const detail = row.merged_by?.id == null || !row.merged_at ? await get('/pulls/' + key.number) as RawPull : row
+  if (!detail || detail.number != null && Number(stableId(detail.number)) !== key.number) throw new ApiError('invalid')
+  const at = time(detail.merged_at ?? row.merged_at)
+  if (!inYear(at, session)) return
+  const userId = stableId(detail.merged_by?.id)
+  if (userId === account.id) return { ...key, userId, at }
+}
+
+async function giteeMerger(get: Get, key: PullKey, account: Account, session: Session) {
+  const logs = await get('/pulls/' + key.number + '/operate_logs')
+  if (!Array.isArray(logs)) throw new ApiError('invalid')
+  const merges = logs.filter(row => row?.action_type === 'merged_pr')
+  if (!merges.length) throw new ApiError('invalid')
+  const userId = stableId(merges[0].user?.id)
+  const at = time(merges[0].created_at)
+  for (const row of merges.slice(1)) {
+    if (stableId(row.user?.id) !== userId || time(row.created_at) !== at) throw new ApiError('invalid')
+  }
+  if (userId === account.id && inYear(at, session)) return { ...key, userId, at }
+}
+
+type Interrupted = (data: Omit<Collaboration, 'failures'>) => void
+type Detail = 'merges' | Category
+
+export function collectCore(
+  repo: Repository, account: Account, session: Session, request: typeof api = api, signal?: AbortSignal,
+  onInterrupted?: Interrupted, fields: readonly ('issues' | 'pulls' | 'merges')[] = ['issues', 'pulls', 'merges'],
+) {
+  return collectCollaboration(repo, account, session, request, signal, onInterrupted, fields)
+}
+
 export async function collectCollaboration(
   repo: Repository, account: Account, session: Session, request: typeof api = api, signal?: AbortSignal,
-  onInterrupted?: (data: Omit<Collaboration, 'failures'>) => void,
+  onInterrupted?: Interrupted, fields: readonly Field[] = ['issues', 'pulls', 'merges', 'reviews', 'comments'],
 ): Promise<Collaboration> {
   const { platform, id: repoId } = repo
   if (platform !== account.platform) throw new ApiError('invalid')
-  const base = '/repos/' + repo.fullName.split('/').map(encodeURIComponent).join('/') + '/pulls'
+  const base = '/repos/' + repo.fullName.split('/').map(encodeURIComponent).join('/')
   const controller = new AbortController()
   const stop = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
   const get: Get = path => {
     if (stop.aborted) throw new ApiError('cancelled')
     return request(platform, base + path, { signal: stop })
   }
+  const failures: Collaboration['failures'] = {}
+  const data: Omit<Collaboration, 'failures'> = {}
   const pulls = new Map<number, Pull>()
   const others = new Set<number>()
-  const failures: Collaboration['failures'] = {}
-  try {
-    await pages<RawPull>(get, '?state=all', row => {
-      const number = Number(stableId(row.number))
-      if (!Number.isSafeInteger(number)) throw new ApiError('invalid')
-      const authorId = stableId(row.user?.id)
-      if (authorId !== account.id) others.add(number)
-      else {
-        try {
-          const createdAt = time(row.created_at)
-          if (inYear(createdAt, session)) {
-            pulls.set(number, { platform, repoId, number, authorId, createdAt, state: state(row) })
-          }
-        } catch (error) {
-          failures.pulls = failure(error)
-        }
-      }
-      return String(number)
-    })
-  } catch (error) {
-    const code = failure(error)
-    return { failures: { pulls: code, reviews: code, comments: code } }
-  }
-  const tasks = [...others].flatMap(number => (['reviews', 'comments'] as const).map(category => ({ number, category })))
-  const pending = tasks.entries()
-  const results: ReviewEvent[][] = []
-  async function worker() {
-    for (const [index, { number, category }] of pending) {
-      if (failures[category]) continue
+  const candidates = new Map<number, MergeEvidence>()
+  const wanted = new Set(fields)
+  async function enumerate() {
+    if (wanted.has('issues')) {
       try {
-        results[index] = await events(get, { platform, repoId, number }, category, account, session)
+        data.issues = await issues(get, repo, account, session)
       } catch (error) {
-        const code = failure(error)
-        failures[category] ??= code
+        failures.issues = failure(error)
       }
     }
-  }
-  function completed() {
-    const recorded = results.flat()
-    return {
-      pulls: failures.pulls ? undefined : [...pulls.values()],
-      reviews: failures.reviews ? undefined : recorded.filter(row => row.kind === 'review'),
-      comments: failures.comments ? undefined : recorded.filter(row => row.kind === 'comment'),
+    const dependent = fields.filter(field => field !== 'issues')
+    if (!dependent.length) return false
+    try {
+      await pages<RawPull>(get, '/pulls?state=all', row => {
+        const number = Number(stableId(row.number))
+        if (!Number.isSafeInteger(number)) throw new ApiError('invalid')
+        if (wanted.has('merges')) {
+          try {
+            if (state(row) === 'merged' && (!row.merged_at || inYear(time(row.merged_at), session))) {
+              candidates.set(number, { number, merged_at: row.merged_at, merged_by: row.merged_by })
+            }
+          } catch (error) {
+            failures.merges = failure(error)
+          }
+        }
+        if (wanted.has('pulls') || wanted.has('reviews') || wanted.has('comments')) {
+          let authorId
+          try {
+            authorId = stableId(row.user?.id)
+            if (authorId !== account.id) others.add(number)
+            else if (wanted.has('pulls')) {
+              const createdAt = time(row.created_at)
+              if (inYear(createdAt, session)) {
+                pulls.set(number, { platform, repoId, number, authorId, createdAt, state: state(row) })
+              }
+            }
+          } catch (error) {
+            const code = failure(error)
+            if (wanted.has('pulls')) failures.pulls = code
+            if (!authorId && wanted.has('reviews')) failures.reviews = code
+            if (!authorId && wanted.has('comments')) failures.comments = code
+          }
+        }
+        return String(number)
+      })
+    } catch (error) {
+      const code = failure(error)
+      for (const field of dependent) failures[field] = code
+      return false
     }
+    if (wanted.has('pulls') && !failures.pulls) data.pulls = [...pulls.values()]
+    return true
   }
 
-  const workers = Array.from({ length: Math.min(4, tasks.length) }, worker)
-  try {
-    await Promise.all(workers)
-  } catch (error) {
-    controller.abort()
-    await Promise.allSettled(workers)
-    if (error instanceof ApiError && error.stopsPlatform && onInterrupted) {
+  async function details() {
+    const tasks: { number: number, category: Detail }[] = []
+    const results: ReviewEvent[][] = []
+    const merged: ContributionEvent[] = []
+    for (const number of new Set([...candidates.keys(), ...others])) {
+      if (candidates.has(number)) tasks.push({ number, category: 'merges' })
+      if (!others.has(number)) continue
+      if (wanted.has('reviews')) tasks.push({ number, category: 'reviews' })
+      if (wanted.has('comments')) tasks.push({ number, category: 'comments' })
+    }
+    const pending = tasks.entries()
+    const logs = new Map<number, Promise<unknown>>()
+    async function worker() {
+      for (const [index, { number, category }] of pending) {
+        if (failures[category]) {
+          if (category === 'reviews') logs.delete(number)
+          continue
+        }
+        try {
+          const key = { platform, repoId, number }
+          if (category === 'merges') {
+            const event = platform === 'github'
+              ? await githubMerger(get, key, candidates.get(number)!, account, session)
+              : await giteeMerger(path => {
+                const request = get(path)
+                if (wanted.has('reviews') && others.has(number) && !failures.reviews) logs.set(number, request)
+                return request
+              }, key, account, session)
+            if (event) merged[index] = event
+            results[index] = []
+          } else {
+            const shared = category === 'reviews' && logs.get(number)
+            if (shared) logs.delete(number)
+            results[index] = await events(shared ? () => shared : get, key, category, account, session)
+          }
+        } catch (error) {
+          const code = failure(error)
+          failures[category] ??= code
+        }
+      }
+    }
+    const workers = Array.from({ length: Math.min(4, tasks.length) }, worker)
+    try {
+      await Promise.all(workers)
+    } catch (error) {
+      controller.abort()
+      await Promise.allSettled(workers)
+      if (!(error instanceof ApiError) || !error.stopsPlatform) throw error
       for (const [index, task] of tasks.entries()) {
         if (!results[index]) failures[task.category] ??= error.code
       }
-      onInterrupted(completed())
+      throw error
+    } finally {
+      const recorded = results.flat()
+      if (wanted.has('merges') && !failures.merges) data.merges = merged.filter(Boolean)
+      if (wanted.has('reviews') && !failures.reviews) data.reviews = recorded.filter(row => row.kind === 'review')
+      if (wanted.has('comments') && !failures.comments) data.comments = recorded.filter(row => row.kind === 'comment')
     }
+  }
+  try {
+    if (await enumerate()) await details()
+    return { ...data, failures }
+  } catch (error) {
+    if (error instanceof ApiError && error.stopsPlatform) onInterrupted?.(data)
     throw error
   }
-  return { failures, ...completed() }
 }

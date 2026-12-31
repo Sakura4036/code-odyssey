@@ -35,8 +35,8 @@ npm start -- --year 2026 --platform github,gitee --export-json --no-open
 | [S4 离线旅程与场景过渡](04-journey/00-index.md) | S3 | 打开生成的独立 HTML，从天台经港湾、列车和森林抵达雪岭并归航。 | accepted |
 | [S5 人格揭晓、图鉴与角色卡](05-summit/00-index.md) | S4 | 从雪岭开箱、浏览图鉴、导出无猫咪 PNG，并在归航页核对数字。 | accepted |
 | [S6 示例、跨平台验证与交付检查](06-examples/00-index.md) | S5 | 在干净目录从源码启动，独立打开三份虚构示例，验证首版交付边界。 | accepted |
-| [S7 统一贡献度](07-contributions/00-index.md) | S6 | 一套口径贯通采集、分析、交互与导出 | doing |
-| [S8 双范围验收和交付](08-reports/00-index.md) | S7 | 同一快照生成两份独立年报 | todo |
+| [S7 统一贡献度](07-contributions/00-index.md) | S6 | 一套口径贯通采集、分析、交互与导出 | accepted |
+| [S8 双范围验收和交付](08-reports/00-index.md) | S7 | 同一快照生成两份独立年报 | doing |
 
 R3 基线为 `90a7025`，master 工作区起初干净。S1–S6 保留首版验收历史，本轮由 S7、S8 承接变化。沿用用户指定的 Windows 后测与 Gitee 行评正例未验，按已确认的六对同名镜像分组，其他分列。遇到缺项保留可证实的部分，平台拦截时停该端，待确认恢复后再继续。
 

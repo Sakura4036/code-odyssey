@@ -7,6 +7,7 @@ import type { Commit } from '../../src/collect/commits.js'
 import type { Source } from '../../src/collect/run.js'
 import { content } from '../../src/content/index.js'
 import { storyKeys } from '../../src/content/story-keys.js'
+import { metrics } from '../../src/analysis/metrics.js'
 import { analyze } from '../../src/analysis/facts.js'
 import { selectStories } from '../../src/analysis/stories/index.js'
 import { createReport } from '../../src/report/model.js'
@@ -37,7 +38,7 @@ function commit(id: number, title: string, at: string): Commit {
 
 function source(commits: Commit[], id = '10'): Source {
   return { repo: { platform: 'github', id, fullName: 'team/demo', defaultBranch: 'main' },
-    commits, reviews: [], comments: [], pulls: [] }
+    commits, reviews: [], comments: [], issues: [], merges: [], pulls: [] }
 }
 
 function stories(...sources: Source[]) {
@@ -56,8 +57,10 @@ test('22:04 closing and a 22:17 correction retain the original lines and links o
   assert.deepEqual(story.quotes, [a, b].map(({ title, url }) => ({ title, url })))
   assert.equal(both.evidence.find(e => e.id === 'after-hours')?.value, 1)
   assert.deepEqual(both, stories(source([a, b]), mirror))
+  const withMerge = stories(source([a, { ...b, parentCount: 2 }]))
+  assert.equal(withMerge.evidence.find(e => e.id === 'after-hours')?.value, 1)
   for (const example of [
-    stories(source([a])), stories(source([a, { ...b, parentCount: 2 }])),
+    stories(source([a])),
     stories(source([a]), source([b], '11')), stories(source([{ ...a, title: '还没收工' }, b])),
     stories(source([a, { ...b, authoredAt: a.authoredAt }])),
   ]) assert.ok(!example.evidence.some(e => e.id === 'after-hours'))
@@ -171,4 +174,24 @@ test('language-count stories require complete commit enumeration', () => {
   })
   assert.ok(stories(...sources).evidence.some(e => e.id === 'many-languages'))
   assert.ok(!stories(...sources, { ...source([]), commits: undefined }).evidence.some(e => e.id === 'many-languages'))
+})
+
+test('commit peaks stay on the commit date when tasks dominate or a contribution category is missing', () => {
+  const records = source(Array.from({ length: 12 }, (_, i) => commit(i + 1, 'x', '12:00')))
+  const others = ['11', '12', '13'].map(repoId => ({
+    ...source([], repoId),
+    issues: Array.from({ length: 5 }, (_, i) => ({
+      platform: 'github' as const, repoId, userId: '1', number: i + 1, at: '2026-02-02T00:00:00Z',
+    })),
+  }))
+  for (const sample of [records, { ...records, merges: undefined }]) {
+    const facts = analyze([sample, ...others], session)
+    const values = metrics(facts)
+    assert.equal(values.activeMonths, sample.merges ? 2 : undefined)
+    assert.equal(values.peakDayCommits, 12)
+    assert.equal(values.maxDailyRepos, 1)
+    const { stories, evidence } = selectStories(facts, session)
+    assert.equal(stories.find(s => s.id === 'busy-day')?.date, '2026-03-04')
+    assert.ok(!evidence.some(e => e.id === 'project-day'))
+  }
 })

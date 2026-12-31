@@ -24,6 +24,8 @@ test('two platforms, selected project, line totals, PR statuses and story rotati
   assert.deepEqual(await route(page), ['repos', 'lines', 'collaboration', 'stories'])
   await jump(page, 'repos')
   const stage = page.locator('#stage')
+  assert.match(await stage.innerText(), /贡献度（次）\s+GitHub\s+533\s+\/\s+Gitee\s+533/)
+  await page.getByRole('button', { name: '提交', exact: true }).click()
   assert.match(await stage.innerText(), /GitHub\s+512\s+\/\s+Gitee\s+512/)
   const last = page.locator('.rail-list button').last()
   await last.click()
@@ -44,7 +46,8 @@ test('two platforms, selected project, line totals, PR statuses and story rotati
   await next.click()
   const collab = await stage.innerText()
   assert.match(collab, /发起 42 个 PR/)
-  assert.match(collab, /已合并 32/)
+  assert.match(collab, /本人 PR 已合并 32/)
+  assert.match(collab, /0 个\s*执行合并 PR/)
   assert.match(collab, /已关闭 6/)
   assert.match(collab, /进行中 4/)
   await next.click()
@@ -115,5 +118,71 @@ test('narrow report renders long names and untrusted titles as text', async t =>
     assert.equal(await page.locator('.route-scroll').isVisible(), true)
   }
   assert.deepEqual(requests, [])
+  assert.deepEqual(errors, [])
+})
+
+test('仓库按贡献度降序，可切换提交、活跃和变更量，未知排最后，选中项保持', async t => {
+  const report = sample('collab')
+  const values = [
+    { contributions: 5, commits: 3, activeDays: 4, changes: 8 },
+    { contributions: 6, commits: 0, activeDays: 2, changes: undefined },
+    { contributions: 4, commits: 4, activeDays: 3, changes: 0 },
+  ]
+  Object.assign(report.facts, { contributions: 15, commits: 7, changes: 8 })
+  report.facts.repositories.forEach((row, i) => Object.assign(row, values[i]))
+  const { page, errors } = await offline(t, report, { viewport: { width: 360, height: 640 }, isMobile: true })
+  await jump(page, 'repos')
+  const list = page.locator('.rail-list button')
+  assert.deepEqual(await list.locator('b').allTextContents(), ['6', '5', '4'])
+  const first = await list.first().getAttribute('title')
+  for (const [label, expected] of [['提交', ['4', '3', '0']], ['活跃天数', ['4', '3', '2']],
+    ['变更量', ['8', '0', '—']], ['贡献度', ['6', '5', '4']]] as const) {
+    await page.getByRole('button', { name: label, exact: true }).click()
+    assert.deepEqual(await list.locator('b').allTextContents(), expected)
+    assert.equal(await page.locator('.rail-list [aria-pressed=true]').getAttribute('title'), first)
+    assert.ok(await page.locator('#stage').evaluate(node => node.scrollWidth === node.clientWidth))
+  }
+  assert.deepEqual(errors, [])
+})
+
+for (const kind of ['issues', 'merges'] as const) {
+  test(kind + ' 是唯一贡献，在手机上显示贡献日历和协作，跳过时钟与代码量', async t => {
+    const { session, sources: [source] } = profile('sparse')
+    source.commits = []
+    source[kind] = [{ platform: source.repo.platform, repoId: source.repo.id, userId: '701', number: 1,
+      at: '2026-10-01T10:00:00+08:00' }]
+    const { page, errors } = await offline(t, createReport(analyze([source], session), session), {
+      viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true,
+    })
+    const stage = page.locator('#stage')
+    assert.equal(await page.locator('[data-target=clock], [data-target=lines]').count(), 0)
+    await page.locator('#launch').tap()
+    assert.equal(await stage.getAttribute('data-chapter'), 'calendar')
+    assert.match(await stage.locator('output').innerText(), /10 月 1 日\s+1 次贡献/)
+    await stage.getByText('换乘列车').tap()
+    assert.equal(await stage.getAttribute('data-chapter'), 'repos')
+    await stage.locator('.primary').tap()
+    assert.equal(await stage.getAttribute('data-chapter'), 'collaboration')
+    assert.match(await stage.locator('h2').innerText(), kind === 'issues' ? /创建 1 个任务/ : /执行合并 1 个 PR/)
+    assert.doesNotMatch(await stage.innerText(), /提交高峰|本人 PR 已合并|undefined/)
+    assert.deepEqual(errors, [])
+  })
+}
+
+test('Gitee 单平台按本地任务和 PR 重新排行，缺执行合并不补零', async t => {
+  const { session, sources } = profile('full')
+  session.platforms = ['gitee']
+  session.accounts = session.accounts.filter(account => account.platform === 'gitee')
+  const [source] = sources.filter(row => row.repo.platform === 'gitee')
+  source.issues = [{ platform: 'gitee', repoId: source.repo.id, number: 'IABC', userId: '702', at: '2026-10-02T10:00:00+08:00' }]
+  source.merges = undefined
+  const { page, errors } = await offline(t, createReport(analyze([source], session), session))
+  await jump(page, 'repos')
+  const stage = page.locator('#stage')
+  assert.match(await stage.innerText(), /贡献度（次）\s+Gitee\s+109/)
+  assert.doesNotMatch(await stage.innerText(), /GitHub|sky-pier/)
+  await jump(page, 'collaboration')
+  assert.match(await stage.innerText(), /1 个\s*创建任务/)
+  assert.doesNotMatch(await stage.innerText(), /执行合并|undefined/)
   assert.deepEqual(errors, [])
 })

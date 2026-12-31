@@ -22,9 +22,20 @@ export async function run(options: GenerateOptions, prompt: Prompt, now: Date) {
   const facts = analyze(sources, session, groups)
   const report = createReport(facts, session)
   const totals = report.facts
-  prompt.write(`${totals.year} 年 · ${totals.repositories.length} 个贡献仓库 · 提交 ${totals.commits ?? '未知'} · 发起 PR ${totals.pulls ?? '未知'} · 参与审查的 PR ${totals.reviewedPulls ?? '未知'}`)
+  const count = (value: number | undefined, complete: boolean) =>
+    value === undefined ? '未知' : complete ? String(value) : '至少 ' + value
+  const { complete } = facts
+  prompt.write([
+    `${totals.year} 年`, `${totals.repositories.length} 个贡献仓库`,
+    `贡献度 ${count(totals.contributions, complete.contributions)}`,
+    `提交 ${count(totals.commits, complete.commits)}（含合并提交 ${count(totals.mergeCommits, complete.commits)}）`,
+    `创建任务 ${count(totals.issues, complete.issues)}`,
+    `发起 PR ${count(totals.pulls, complete.pulls)}`,
+    `执行合并 ${count(totals.merges, complete.merges)}`,
+    `参与审查的 PR ${count(totals.reviewedPulls, complete.reviews && complete.comments)}`,
+  ].join(' · '))
   if (totals.additions !== undefined) {
-    prompt.write(`新增 ${totals.additions} 行，删除 ${totals.deletions} 行，净增 ${totals.net} 行。`)
+    prompt.write(`${complete.lines ? '' : '已知部分'}新增 ${totals.additions} 行，删除 ${totals.deletions} 行，净增 ${totals.net} 行。`)
   }
   if (prompt.signal.aborted) throw new CliError('cancelled', '已取消。')
   let html: string

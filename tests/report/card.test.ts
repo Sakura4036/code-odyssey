@@ -20,8 +20,11 @@ for (const name of ['full', 'collab', 'sparse'] as const) {
     assert.ok(card.medals.every(item => item.unlocked))
     assert.ok(card.stats.every(item => Number.isFinite(item.value)))
     assert.doesNotMatch(JSON.stringify(card), /odyssey-fiction|https:|"quotes"|"evidence"|"stories"|"repositories"/)
+    assert.equal(card.stats[0].label, '贡献度')
+    assert.equal(card.stats[0].value, report.facts.contributions)
+    assert.equal(card.stats[1].label, '提交')
     if (name === 'collab') {
-      assert.deepEqual(card.stats.map(row => row.value), [3, 12, 12])
+      assert.deepEqual(card.stats.map(row => row.value), [0, 0, 12, 12])
       assert.ok(card.radar.includes(null))
     }
     for (const [i, title] of report.hidden.entries()) {

@@ -61,7 +61,7 @@
 - id: secret-keeper
   kind: hidden
   name: 四季馆长
-  description: 十二个月都留下过提交，至少 30 条标题标记为文档类。
+  description: 十二个月都留下过贡献，至少 30 条标题标记为文档类。
   quip: 四季的索引已经写好。
   clue: 书架旁的月历没有空页。
   rarity: hidden

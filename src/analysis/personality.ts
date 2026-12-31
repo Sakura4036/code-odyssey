@@ -32,8 +32,8 @@ function strength(metric: Metric, v: Values, facts: Facts) {
       return absolute(n, 80, portion(n, elapsed))
     }
     case 'activeMonths': return absolute(n, 12, portion(n, 12))
-    case 'commits': return absolute(n, 180, undefined, 1)
-    case 'focusRatio': return absolute(v.commits!, 200, n, v.activeDays)
+    case 'contributions': return absolute(n, 180, undefined, 1)
+    case 'focusRatio': return absolute(v.commits!, 200, n, new Set(facts.commits.map(c => c.date)).size)
     case 'streak': return absolute(n, 60, portion(n, v.activeDays))
     case 'peakDayCommits': return absolute(n, 25, portion(n, total))
     case 'commitRepos': return absolute(n, 5, v.focusRatio === undefined ? undefined : 1 - v.focusRatio, v.commits)
@@ -55,7 +55,7 @@ function strength(metric: Metric, v: Values, facts: Facts) {
   }
 }
 
-function radar(v: Values) {
+function radar(v: Values, complete: Facts['complete']) {
   function axis(...observations: (number | undefined)[]) {
     const known = observations.filter(value => value !== undefined)
     if (!known.length) return null
@@ -65,7 +65,7 @@ function radar(v: Values) {
     return count === undefined ? undefined : scale(count, target)
   }
   return [
-    axis(magnitude(v.activeDays, 80), magnitude(v.commits, 200)),
+    complete.contributions ? axis(magnitude(v.activeDays, 80), magnitude(v.contributions, 200)) : null,
     axis(magnitude(v.streak, 20), magnitude(v.activeMonths, 6)),
     axis(magnitude(v.repositories, 5), magnitude(v.languages, 4)),
     axis(magnitude(v.pulls, 16), magnitude(v.reviewedPulls, 20), magnitude(v.reviews, 25), magnitude(v.comments, 40)),
@@ -95,5 +95,5 @@ export function personality(facts: Facts, rules: PersonaRule[] = content.persona
   const primary = { id, name, description, quip, quality: quality(rule, values) }
   const traits = [...new Set(qualified.map(item => item.rule.description))].slice(0, 5)
   const scores = ranked.map(({ rule: _, ...entry }) => entry)
-  return { primary, traits, radar: radar(values), scores }
+  return { primary, traits, radar: radar(values, facts.complete), scores }
 }

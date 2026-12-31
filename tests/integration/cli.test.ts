@@ -53,7 +53,7 @@ test('npm start replays both providers, reuses isolated details and recovers in 
     : [process.platform === 'darwin' ? 'open' : 'xdg-open', html]
   assert.deepEqual(JSON.parse(readFileSync(log, 'utf8')), expected)
   const { facts } = read('')
-  assert.deepEqual([facts.commits, facts.additions, facts.deletions], [2, 12, 11])
+  assert.deepEqual([facts.contributions, facts.commits, facts.additions, facts.deletions], [6, 3, 12, 11])
   assert.deepEqual(calls(), ['gitee details', 'github details'])
   assert.equal(readdirSync(join(home, '.code-odyssey', 'cache')).length, 3)
   const next = run('baseline', 'done\ny\n')

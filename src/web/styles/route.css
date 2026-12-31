@@ -86,3 +86,10 @@
   .forest-anecdote { font-size: 1.15em }
   .forest-anecdote:first-child { font-size: 1.3em }
 }
+.rail-sort { display: flex; flex-wrap: wrap; gap: 0 1.25em; margin-top: -.45em }
+.rail-sort button { min-height: 36px; color: #ede7ff; border-bottom: 2px solid transparent }
+.rail-sort button:hover, .rail-sort [aria-pressed=true] { color: var(--gold) }
+.rail-sort [aria-pressed=true] { border-bottom-color: currentColor }
+@media (max-width: 800px) {
+  .forest-stats:has(> div:nth-child(4)) { display: grid; grid-template-columns: repeat(3, 1fr) }
+}

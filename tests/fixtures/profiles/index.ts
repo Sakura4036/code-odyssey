@@ -41,7 +41,7 @@ export function profile(name: Profile): { session: Session, sources: Source[] } 
       id: String(801 + index), platform: session.platforms[index % session.platforms.length],
       fullName: 'odyssey-fiction/' + projects[index], defaultBranch: 'main', language: languages[index % languages.length],
     },
-    commits: [], pulls: [], reviews: name === 'collab' ? undefined : [], comments: [],
+    commits: [], issues: [], merges: [], pulls: [], reviews: name === 'collab' ? undefined : [], comments: [],
   }))
   const dates = Array.from({ length: 365 }, (_, day) => ({
     day, rank: createHash('sha256').update(name + '/day/' + day).digest().readUInt32BE(),

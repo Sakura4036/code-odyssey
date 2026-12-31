@@ -6,6 +6,10 @@ import { api, ApiError } from '../providers/process.js'
 import { fetchStats, type Stats } from '../providers/stats.js'
 import type { Commit } from './commits.js'
 
+export function eligibleForStats(commit: Commit) {
+  return commit.parentCount <= 1
+}
+
 export async function collectDetails(
   repo: Repository, account: Account, session: Session, commits: Commit[],
   request: typeof api = api, signal?: AbortSignal, progress?: (message: string) => void,
@@ -34,7 +38,7 @@ export async function collectDetails(
     }
   }
 
-  const shas = [...new Set(commits.map(commit => commit.sha))]
+  const shas = [...new Set(commits.filter(eligibleForStats).map(commit => commit.sha))]
   const details = new Map<string, Stats>()
   function record(sha: string, stats: Stats) {
     details.set(sha, stats)

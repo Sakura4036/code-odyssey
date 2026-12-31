@@ -141,7 +141,7 @@ const repos = ['team/active','team/demo'].map((nameWithOwner, i) =>
   ({repository:{databaseId: i + 11, nameWithOwner, defaultBranchRef:{name:'main'}}}))
 console.log(JSON.stringify(path === '/user' ? {id:7,login:'ember'} : path === 'graphql'
   ? {data:{viewer:{contributionsCollection:{commitContributionsByRepository:repos,
-    pullRequestContributionsByRepository:[],pullRequestReviewContributionsByRepository:[]}}}} : []))
+    issueContributionsByRepository: [], pullRequestContributionsByRepository:[],pullRequestReviewContributionsByRepository:[]}}}} : []))
 `, { mode: 0o700 })
   const rerun = spawnSync(process.execPath, ['--import', 'tsx', 'tests/cli/fixtures/scope.ts',
     '--year', '2025', '--platform', 'github'], {

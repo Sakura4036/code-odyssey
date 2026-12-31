@@ -34,7 +34,7 @@ else if (path === 'graphql') {
   if (ROUND === 'broken') process.exit(1)
   output({data:{viewer:{contributionsCollection:{
     commitContributionsByRepository: [contribution('team/active')],
-    pullRequestContributionsByRepository: [],
+    issueContributionsByRepository: [], pullRequestContributionsByRepository: [],
     pullRequestReviewContributionsByRepository: [contribution('lab/review')]
   }}}})
 } else if (path.startsWith('/user/repos')) {

@@ -42,22 +42,22 @@ function monthly(months: number[]) {
     bar.style.height = count ? Math.max(4, 100 * count / peak) + '%' : '0'
     bar.style.setProperty('--share', bar.style.height)
     const item = el('li', count === peak ? 'peak' : '', el('span', '', number(count)), el('div', '', bar), (i + 1) + '月')
-    item.setAttribute('aria-label', (i + 1) + '月 ' + number(count) + ' 次提交')
+    item.setAttribute('aria-label', (i + 1) + '月 ' + number(count) + ' 次贡献')
     chart.append(item)
   }
   return chart
 }
 
 const columns = [
-  ['commits', '提交'], ['activeDays', '活跃天数'], ['changes', '变更行数'],
-  ['pulls', '发起 PR'], ['reviewedPulls', '参与审查的 PR'], ['comments', '行评'],
+  ['contributions', '贡献度'], ['commits', '提交'], ['issues', '创建任务'], ['pulls', '发起 PR'],
+  ['merges', '执行合并 PR'], ['activeDays', '活跃天数'], ['changes', '变更行数'],
+  ['merged', '本人 PR 已合并'], ['reviewedPulls', '参与审查的 PR'], ['comments', '行评'],
 ] as const
 type Column = typeof columns[number][0]
 
 function breakdown(facts: DisplayFacts, repositories: boolean) {
   const rows = repositories ? facts.repositories : facts.platforms
-  const available = columns.filter(([key]) => rows.some(row => row[key] !== undefined)
-    && (key !== 'activeDays' || facts.commits))
+  const available = columns.filter(([key]) => rows.some(row => row[key] !== undefined))
   const label = repositories ? '贡献仓库' : '平台'
   const heading = el('tr', '', el('th', '', label))
   const body = el('tbody')
@@ -101,13 +101,13 @@ function breakdown(facts: DisplayFacts, repositories: boolean) {
   for (const [column, title] of available) {
     const th = el('th')
     th.scope = 'col'
-    if (repositories && ['commits', 'activeDays', 'changes'].includes(column)) {
+    if (repositories && ['contributions', 'commits', 'activeDays', 'changes'].includes(column)) {
       th.append(button(title, () => draw(column)))
       controls.set(column, th)
     } else th.append(title)
     heading.append(th)
   }
-  draw(repositories && controls.has('commits') ? 'commits' : undefined)
+  draw(repositories && controls.has('contributions') ? 'contributions' : undefined)
   return scroll
 }
 
@@ -117,15 +117,19 @@ function details(facts: DisplayFacts) {
   const section = (title: string, ...nodes: HTMLElement[]) => {
     content.append(el('section', '', el('h3', '', title), ...nodes))
   }
-  content.append(numbers(['贡献仓库', facts.repositories.length], ['提交', facts.commits],
-    ['活跃天数', facts.activeDays], ['最长连续天数', facts.streak],
-    ['新增行数', facts.additions], ['删除行数', facts.deletions], ['变更行数', facts.changes], ['净增行数', facts.net]))
-  if (facts.months.length) section('每月提交', monthly(facts.months))
+  content.append(numbers(['贡献度', facts.contributions], ['贡献仓库', facts.repositories.length],
+    ['活跃天数', facts.activeDays], ['最长连续天数', facts.streak]))
+  section('年度贡献', el('p', 'summary-formula', '贡献度 = 提交数 + 创建任务数 + 发起 PR 数 + 执行合并 PR 数'),
+    numbers(['提交', facts.commits], ['创建任务', facts.issues], ['发起 PR', facts.pulls], ['执行合并 PR', facts.merges]))
+  if (facts.months.length) section('每月贡献', monthly(facts.months))
+  const code = numbers(['合并提交', facts.mergeCommits], ['新增行数', facts.additions], ['删除行数', facts.deletions],
+    ['变更行数', facts.changes], ['净增行数', facts.net])
+  if (facts.commits && code.childElementCount) section('代码变更', code)
   if (facts.languages.length) {
     section('仓库主语言 · ' + facts.languages.length + ' 种', el('div', 'summary-tags',
       ...facts.languages.map(language => el('span', '', language))))
   }
-  const work = numbers(['发起 PR', facts.pulls], ['已合并', facts.merged], ['已关闭', facts.closed], ['进行中', facts.open],
+  const work = numbers(['本人 PR 已合并', facts.merged], ['本人 PR 已关闭', facts.closed], ['本人 PR 进行中', facts.open],
     ['参与审查的 PR', facts.reviewedPulls], ['正式审查', facts.reviews], ['行内评论', facts.comments])
   if (work.childElementCount) section('协作', work)
   section('仓库明细', breakdown(facts, true))
@@ -133,16 +137,13 @@ function details(facts: DisplayFacts) {
   if (facts.platformOverlap !== undefined && facts.commits) {
     platforms.push(el('p', '', '两端共有 ', number(facts.platformOverlap), ' 次相同提交，去重后共 ', number(facts.commits), ' 次。'))
   }
-  if (facts.platforms.some(row => row.platform === 'gitee')) {
-    platforms.push(el('p', '', 'Gitee 贡献度还包括创建任务、发起 PR 和合并 PR。这里的提交数只计代码提交。'))
-  }
   section('平台分项', ...platforms)
   const notes = [
-    '仓库按确认的分组统计。提交按完整 SHA 去重，仓库和平台分项可能重叠，相加可能高于全年总量。',
-    '仅统计从所选仓库默认分支可追溯、作者已关联当前账号的提交。按作者时间归年，排除有多个父节点的合并提交。',
-    '变更为新增与删除之和，净增为两者之差。',
-    '主语言只统计有提交且归属明确的种类。',
-    '「已合并」统计你发起且已合并的 PR，无论由谁执行合并。同一 PR 的多次审查和行评只计一次参与。',
+    '仅汇总已核实的数据。各平台使用同一贡献公式。仓库按确认的分组统计，仓库和平台分项可能重叠，相加可能高于全年总量。',
+    '所选仓库任一远端分支可达、作者关联当前账号的提交，按作者时间归年，按完整 SHA 去重。合并提交计入提交数，不计增删行数。',
+    '任务与 PR 按平台、仓库、行为和编号去重。本人发起和本人执行合并分别按创建时间、合并时间计入贡献度，同一个 PR 可各计一次。',
+    '「本人 PR 已合并」统计当年发起、采集时已合并的 PR，不限执行人。审查与行评不计贡献度。同一 PR 多次审查或行评，只计为参与审查 1 个 PR。',
+    '变更为新增与删除之和，净增为两者之差。主语言只统计有提交且归属明确的种类。',
   ]
   section('统计口径', ...notes.map(note => el('p', '', note)))
   return content

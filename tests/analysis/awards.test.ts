@@ -18,7 +18,7 @@ const session: Session = {
 function source(days: number, id = '1'): Source {
   return {
     repo: { platform: 'github', id, fullName: 'team/r' + id, defaultBranch: 'main' },
-    pulls: [], reviews: [], comments: [],
+    issues: [], merges: [], pulls: [], reviews: [], comments: [],
     commits: Array.from({ length: days }, (_, i) => ({
       sha: (i + 1).toString(16).padStart(40, '0'), authorId: '1', parentCount: 0,
       authoredAt: new Date(Date.UTC(2026, 0, i + 1, 1)).toISOString(),

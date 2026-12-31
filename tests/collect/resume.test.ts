@@ -134,3 +134,19 @@ test('concurrent warmup cannot lose cache entries and rerun ignores unreachable 
   assert.equal(result.hits, reachable.length)
   assert.deepEqual(result.commits, reachable.map(commit => ({ ...commit, stats })))
 })
+
+test('merge commits remain visible without requesting or counting line details', async t => {
+  const { repo, account, session, commits } = fixture(t, 2)
+  commits[0].parentCount = 2
+  commits[1].parentCount = 0
+  const calls: string[] = []
+  const result = await collectDetails(repo, account, session, commits, gitee(sha => {
+    calls.push(sha)
+    return stats
+  }))
+  assert.deepEqual(calls, [commits[1].sha])
+  assert.equal(result.commits.length, 2)
+  assert.equal(result.commits[0].stats, undefined)
+  assert.deepEqual(result.commits[1].stats, stats)
+  assert.equal(result.failures.size, 0)
+})

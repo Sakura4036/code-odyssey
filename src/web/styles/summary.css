@@ -55,6 +55,7 @@
 .summary-scroll [aria-sort=descending] button::after { content: ' ↓' }
 .summary-scroll tbody tr:hover > * { background: #302849 }
 .year-summary .summary-content p { margin: 5px 0; font-size: 14px; line-height: 1.7; color: #d1c9de }
+.year-summary .summary-content .summary-formula { margin: 0 0 14px; color: #ffe3a8; word-break: keep-all; text-wrap: balance }
 @media (max-width: 650px) {
   .summary-head { padding-block: 12px }
   .summary-content { padding-block: 18px }

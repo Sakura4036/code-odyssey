@@ -35,37 +35,66 @@ function showScrollPosition(list: HTMLElement, signal: AbortSignal) {
 }
 
 function repos(data: Data) {
-  const [field, label] = data.commits ? ['commits', '提交次数'] as const
-    : data.reviewedPulls ? ['reviewedPulls', '参与审查的 PR 数'] as const : ['pulls', '发起的 PR 数'] as const
-  const rows = [...data.repositories].sort((a, b) => (b[field] ?? -1) - (a[field] ?? -1))
+  const labels = { contributions: '贡献度', commits: '提交', activeDays: '活跃天数', changes: '变更量', reviewedPulls: '参与审查的 PR 数' }
+  type Field = keyof typeof labels
+  const fields: Field[] = ['contributions', 'commits', 'activeDays', 'changes']
+  const units = { contributions: '次', commits: '次', activeDays: '天', changes: '行', reviewedPulls: '个' }
+  const reviewOnly = !data.contributions && !!data.reviewedPulls
+  if (reviewOnly) fields.unshift('reviewedPulls')
+  const controls = el('div', 'rail-sort')
+  controls.setAttribute('role', 'group')
+  controls.setAttribute('aria-label', '按所选指标降序排列')
   const list = el('div', 'rail-list')
   const details = el('output', 'rail-details')
-  const choices = rows.map(row => {
-    const name = row.name.split(' / ')[0].split('/').at(-1)!
-    const pick = button('', () => select(pick))
-    pick.title = row.name
-    const bar = el('i')
-    bar.style.width = (row[field] ?? 0) / (rows[0][field] || 1) * 100 + '%'
-    pick.append(el('span', '', name), bar, el('b', '', row[field] === undefined ? '—' : format(row[field])))
-    pick.setAttribute('aria-label', row.name + '，' + label + (row[field] ?? '未知'))
-    list.append(pick)
-    return pick
-  })
-  function select(pick: HTMLButtonElement) {
-    for (const option of choices) option.setAttribute('aria-pressed', String(option === pick))
-    const row = rows[choices.indexOf(pick)]
+  const split = el('div', 'rail-platforms')
+  let selected: Data['repositories'][number] | undefined
+
+  function select(row: Data['repositories'][number], pick: HTMLButtonElement) {
+    selected = row
+    for (const option of list.children) option.setAttribute('aria-pressed', String(option === pick))
     const facts = [row.platforms.map(platform).join(' / ')]
     if (row.activeDays) facts.push('活跃 ' + format(row.activeDays) + ' 天')
+    if (row.commits) facts.push('提交 ' + format(row.commits) + ' 次')
+    if (row.issues) facts.push('创建 ' + format(row.issues) + ' 个任务')
     if (row.pulls) facts.push('发起 ' + format(row.pulls) + ' 个 PR')
+    if (row.merges) facts.push('执行合并 ' + format(row.merges) + ' 次')
     if (row.reviewedPulls) facts.push('审查 ' + format(row.reviewedPulls) + ' 个 PR')
     if (row.mainLanguages.length) facts.push(row.mainLanguages.join(' / '))
     details.replaceChildren(el('bdi', '', row.name), ...facts.map(text => el('span', '', ' · ' + text)))
     details.scrollTop = 0
   }
-  select(choices[0])
-  const split = data.platforms.map(p => platform(p.platform) + '　' + (p[field] === undefined ? '—' : format(p[field])))
-  return [headline('走过', rows.length, '个仓库'), el('div', 'chart rail-board', label, list, details),
-    el('div', 'rail-platforms', split.join('　 /　 '))]
+
+  const options = new Map<Field, HTMLButtonElement>()
+  function sort(field: Field) {
+    for (const [key, option] of options) option.setAttribute('aria-pressed', String(key === field))
+    const rows = [...data.repositories].sort((a, b) => (b[field] ?? -1) - (a[field] ?? -1))
+    selected ??= rows[0]
+    const max = rows[0][field] || 1
+    const choices = rows.map(row => {
+      const pick = button('', () => select(row, pick))
+      pick.title = row.name
+      const name = row.name.split(' / ')[0].split('/').at(-1)!
+      const bar = el('i')
+      const value = row[field]
+      bar.style.width = (value ?? 0) / max * 100 + '%'
+      pick.append(el('span', '', name), bar, el('b', '', value === undefined ? '—' : format(value)))
+      pick.setAttribute('aria-label', row.name + '，' + labels[field] + (value === undefined ? '未知' : value + units[field]))
+      return pick
+    })
+    list.replaceChildren(...choices)
+    list.scrollTop = 0
+    select(selected, choices[rows.indexOf(selected)])
+    split.textContent = labels[field] + '（' + units[field] + '）　' + data.platforms.map(p =>
+      platform(p.platform) + '　' + (p[field] === undefined ? '—' : format(p[field]))).join('　 /　 ')
+  }
+  for (const field of fields) {
+    if (!data.repositories.some(row => row[field] !== undefined)) continue
+    const option = button(labels[field], () => sort(field))
+    options.set(field, option)
+    controls.append(option)
+  }
+  sort(reviewOnly ? 'reviewedPulls' : 'contributions')
+  return [headline('走过', data.repositories.length, '个仓库'), el('div', 'chart rail-board', controls, list, details), split]
 }
 
 function lines(data: Data) {
@@ -83,11 +112,13 @@ function lines(data: Data) {
 }
 
 function collaboration(data: Data) {
-  const result = [data.pulls ? headline('发起', data.pulls, '个 PR') : headline('参与审查', data.reviewedPulls!, '个 PR')]
+  const lead = data.pulls ? 'pulls' : data.issues ? 'issues' : data.merges ? 'merges' : 'reviewedPulls'
+  const verb = { pulls: '发起', issues: '创建', merges: '执行合并', reviewedPulls: '参与审查' }
+  const result = [headline(verb[lead], data[lead]!, lead === 'issues' ? '个任务' : '个 PR')]
   if (data.pulls) {
     const track = el('div', 'forest-track')
     const labels = el('div', 'forest-key')
-    for (const [label, value, tone] of [['已合并', data.merged, 'added'], ['已关闭', data.closed, 'removed'], ['进行中', data.open, 'pending']] as const) {
+    for (const [label, value, tone] of [['本人 PR 已合并', data.merged, 'added'], ['已关闭', data.closed, 'removed'], ['进行中', data.open, 'pending']] as const) {
       if (value === undefined) continue
       if (value > 0) {
         const section = el('i', tone)
@@ -102,7 +133,9 @@ function collaboration(data: Data) {
   function stat(label: string, count: number | undefined, unit: string) {
     if (count !== undefined) stats.append(el('div', '', el('b', '', format(count) + ' ' + unit), label))
   }
-  if (data.pulls) stat('参与审查的 PR', data.reviewedPulls, '个')
+  if (lead !== 'issues') stat('创建任务', data.issues, '个')
+  if (lead !== 'merges') stat('执行合并 PR', data.merges, '个')
+  if (lead !== 'reviewedPulls') stat('参与审查的 PR', data.reviewedPulls, '个')
   stat('正式审查', data.reviews, '次')
   stat('行内评论', data.comments, '条')
   if (stats.childElementCount) result.push(stats)
@@ -148,7 +181,7 @@ export function routeChapters(report: Report): Chapter[] {
   }
   if (data.repositories.length) add('repos', '仓库足迹', 2, repos)
   if (data.net !== undefined || data.languages.length) add('lines', '代码与语言', 2, lines)
-  if (data.pulls || data.reviewedPulls) add('collaboration', '协作记录', 3, collaboration)
+  if (data.pulls || data.issues || data.merges || data.reviewedPulls) add('collaboration', '协作记录', 3, collaboration)
   if (report.stories.length) add('stories', '年度趣事', 3, () => {
     const list = el('div', 'forest-stories', ...current.stories.map(anecdote))
     const header = el('div', 'forest-heading', el('h2', '', '年度趣事'))

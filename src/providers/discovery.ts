@@ -71,7 +71,7 @@ function startOfYear(year: number, timezone: string) {
   return low
 }
 
-const groups = ['commitContributionsByRepository', 'pullRequestContributionsByRepository', 'pullRequestReviewContributionsByRepository']
+const groups = ['commitContributionsByRepository', 'issueContributionsByRepository', 'pullRequestContributionsByRepository', 'pullRequestReviewContributionsByRepository']
 type Contribution = {
   repository: {
     databaseId: number
@@ -171,7 +171,6 @@ type HistoryNode = {
   defaultBranchRef?: { target?: { history?: { nodes: {
     authoredDate: string
     author?: { user?: { databaseId: number } }
-    parents?: { totalCount: number }
   }[] } } }
 }
 
@@ -189,7 +188,7 @@ async function githubHistory(account: Account, from: number, to: number, signal:
     const query = `query { nodes(ids:${JSON.stringify([...batch.values()])}) { ... on Repository {
       databaseId defaultBranchRef { target { ... on Commit {
         history(first:5,author:{id:${JSON.stringify(hints.viewerId)}}) {
-          nodes { authoredDate author { user { databaseId } } parents { totalCount } }
+          nodes { authoredDate author { user { databaseId } } }
         }
       } } }
     } } }`
@@ -205,8 +204,6 @@ async function githubHistory(account: Account, from: number, to: number, signal:
       const repo = candidates.get(id)!
       for (const commit of commits) {
         if (stableId(commit?.author?.user?.databaseId) !== account.id) continue
-        const count = commit.parents?.totalCount
-        if (count !== 0 && count !== 1) continue
         const time = Date.parse(commit.authoredDate)
         if (!Number.isFinite(time)) continue
         repo.evidence = time >= from && time <= to ? 'year' : 'recent'
@@ -280,7 +277,7 @@ export async function discover(account: Account, session: Session, signal: Abort
   const hints: Hints = { nodes: new Map() }
   const excluded = new Set([...savedExclusions, ...session.exclude.map(name => name.toLowerCase())])
   if (platform === 'github') {
-    warnings.push('GitHub 年度提交、PR、审查每类最多返回 100 个仓库，可能遗漏旧仓库或仅有行评论的仓库。')
+    warnings.push('GitHub 按年度提交、创建任务、发起 PR 和审查查找候选，每类最多 100 个仓库。仅在其他分支提交、执行合并或发表行评论的仓库可能遗漏，可手动补入。')
     await attempt('年度贡献', () => githubContributions(account, from, to, signal, candidates, hints, request))
   }
   const empty = new Set<string>()
@@ -291,8 +288,9 @@ export async function discover(account: Account, session: Session, signal: Abort
   }
   if (empty.size) warnings.push(`已跳过 ${empty.size} 个无默认分支的仓库。`)
   if (platform === 'gitee') {
-    warnings.push('Gitee 仅抽查最近一页活动，无法覆盖全年或完整审查记录，可能遗漏旧仓库。')
+    warnings.push('Gitee 仅抽查最近一页活动，可能遗漏旧仓库或仅有任务、合并、审查的仓库，可手动补入。')
     await attempt('近期活动', () => giteeActivity(account, excluded, from, to, signal, candidates, empty, request))
   }
+  warnings.push('以上仅用于发现候选，确认范围后再按所选仓库的全部可见远端分支和年度协作记录统计。')
   return { candidates: [...candidates.values()], warnings, complete }
 }

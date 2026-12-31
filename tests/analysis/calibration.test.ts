@@ -68,3 +68,47 @@ test('sparse, collaboration-only and heavy records distinguish unknown from zero
   assert.equal(heavy.report.representative.length, 6)
   assert.ok(heavy.roles.scores[0].score > heavy.roles.scores.find(s => s.id === 'voyager')!.score)
 })
+
+test('task and merge activity can carry a report without inventing commits or authored PRs', () => {
+  for (const kind of ['issues', 'merges'] as const) {
+    const { session, sources: [source] } = profile('sparse')
+    source.commits = []
+    source[kind] = Array.from({ length: 7 }, (_, i) => ({
+      platform: source.repo.platform, userId: '701', repoId: source.repo.id, number: i + 1,
+      at: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
+    }))
+    const facts = analyze([source], session)
+    const report = createReport(facts, session)
+    assert.equal(report.facts.contributions, 7)
+    assert.equal(report.facts.merged, 0)
+    assert.equal(metrics(facts).activeMonths, 1)
+    assert.ok(report.radar[0]! > 0)
+    assert.equal(report.radar[5], null)
+    assert.equal(report.representative.length, 2)
+    assert.ok(report.stories.some(s => s.id === 'long-streak'))
+    const action = report.stories.find(s => s.id === (kind === 'issues' ? 'issue-count' : 'merge-count'))
+    assert.ok(action)
+    assert.match(action.text, kind === 'issues' ? /7 个任务/ : /7 个 PR/)
+    for (const item of [report.primary, ...report.representative]) assert.doesNotMatch(item.description, /提交|默认分支/)
+    for (const story of report.stories) assert.doesNotMatch(story.text, /提交了|都有提交|提交日|发起的 PR/)
+  }
+})
+
+test('one confirmed task or merge sustains a report with an unknown commit list', () => {
+  for (const kind of ['issues', 'merges'] as const) {
+    const { session, sources: [source] } = profile('sparse')
+    source.commits = undefined
+    source[kind] = [{
+      platform: source.repo.platform, userId: '701', repoId: source.repo.id, number: 1,
+      at: '2026-01-01T00:00:00Z',
+    }]
+    const report = createReport(analyze([source], session), session)
+    assert.equal(report.primary.id, 'voyager')
+    assert.equal(report.facts.commits, undefined)
+    assert.equal(report.facts.streak, undefined)
+    assert.deepEqual(report.radar.slice(0, 2), [null, null])
+    assert.deepEqual(report.radar.slice(4), [null, null])
+    assert.deepEqual(report.representative, [])
+    assert.deepEqual(report.stories.map(s => s.id), [kind === 'issues' ? 'issue-count' : 'merge-count'])
+  }
+})

@@ -2,7 +2,7 @@
   kind: achievement
   name: 落下第一笔
   description: 今年留下了第一条提交。
-  clue: 给默认分支留下一条提交。
+  clue: 给任一远端分支留下一条提交。
   rarity: common
   gates:
     - { metric: commits, min: 1 }
@@ -10,7 +10,7 @@
   kind: hidden
   name: 月历织工
   quip: 一针一线，连成整月。
-  description: 连续提交的绿格，织满了三十一天。
+  description: 连续贡献的绿格，织满了三十一天。
   clue: 让一串绿格连过最长的月份。
   rarity: hidden
   gates:

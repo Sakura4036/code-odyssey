@@ -12,9 +12,27 @@ export function meets(values: Values, gates: Condition[]) {
   })
 }
 
+export function commitPeaks(commits: Facts['commits']) {
+  const days = new Map<string, { date: string, commits: number, groups: Set<string> }>()
+  for (const { date, groupKeys } of commits) {
+    const day = days.get(date) ?? { date, commits: 0, groups: new Set<string>() }
+    day.commits++
+    for (const key of groupKeys) day.groups.add(key)
+    days.set(date, day)
+  }
+  if (!days.size) return undefined
+  const rows = [...days.values()]
+  return {
+    busiest: rows.reduce((a, b) => a.commits >= b.commits ? a : b),
+    widest: rows.reduce((a, b) => a.groups.size >= b.groups.size ? a : b),
+  }
+}
+
 export function metrics({ display: d, commits, complete }: Facts): Values {
   const values: Values = {
     repositories: d.repositories.length,
+    contributions: d.contributions,
+    activeMonths: complete.contributions ? d.months.filter(Boolean).length : undefined,
     commits: d.commits, activeDays: d.activeDays, streak: d.streak,
     pulls: d.pulls, merged: d.merged, reviewedPulls: d.reviewedPulls, reviews: d.reviews, comments: d.comments,
     additions: d.additions, deletions: d.deletions, changes: d.changes,
@@ -31,6 +49,7 @@ export function metrics({ display: d, commits, complete }: Facts): Values {
   const count = (kind: typeof titles[number]) => observed(titles.filter(title => title === kind).length)
   const groups = d.repositories.flatMap(repo => repo.commits ? [repo.commits] : [])
   const exact = complete.commits && d.commits > 0
+  const peaks = exact ? commitPeaks(commits) : undefined
   return {
     ...values,
     languages: complete.commits ? d.languages.length : undefined,
@@ -38,10 +57,9 @@ export function metrics({ display: d, commits, complete }: Facts): Values {
     nightCommits: observed(night.length), nightDays: days(night),
     morningCommits: observed(morning.length), morningDays: days(morning),
     weekendCommits: observed(weekend.length), weekendDays: days(weekend),
-    activeMonths: observed(new Set(commits.map(c => c.date.slice(0, 7))).size),
     distinctHours: observed(new Set(commits.map(c => c.hour)).size),
-    peakDayCommits: exact ? Math.max(...d.days.map(day => day.commits)) : undefined,
-    maxDailyRepos: exact ? Math.max(...d.days.map(day => day.repositories)) : undefined,
+    peakDayCommits: peaks?.busiest.commits,
+    maxDailyRepos: peaks?.widest.groups.size,
     focusRatio: exact ? Math.max(...groups) / d.commits : undefined,
     nightRatio: exact ? night.length / d.commits : undefined,
     fixCommits: count('fix'), featCommits: count('feat'), docsCommits: count('docs'),

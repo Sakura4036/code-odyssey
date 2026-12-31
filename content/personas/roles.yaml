@@ -1,11 +1,11 @@
 - id: voyager
   name: 星图旅人
-  description: 在默认分支留下了自己的坐标。
+  description: 用今年的贡献点亮了星图。
   quip: 写下这一笔，星图就有了起点。
-  gates: [{ metric: commits, min: 1 }]
+  gates: [{ metric: contributions, min: 1 }]
   tiers:
-    epic: [{ metric: commits, min: 100 }]
-    legendary: [{ metric: commits, min: 500 }]
+    epic: [{ metric: contributions, min: 100 }]
+    legendary: [{ metric: contributions, min: 500 }]
 - id: night-watch
   name: 暗夜守望者
   description: 一次次在零点到清晨五点前提交。
@@ -25,7 +25,7 @@
 - id: gatekeeper
   name: 合并守门人
   description: 在别人的 PR 里留下了审查或行评。
-  quip: 提交之外，另一双眼睛也算贡献。
+  quip: 多一双眼睛，多一份安心。
   gates: [{ metric: reviewedPulls, min: 1 }]
   tiers:
     epic: [{ metric: reviewedPulls, min: 20 }]
@@ -112,7 +112,7 @@
     legendary: [{ metric: weekendDays, min: 45 }]
 - id: marathon
   name: 长跑接力手
-  description: 至少连续一周每天都有提交。
+  description: 至少连续一周每天都有贡献。
   quip: 把昨天的接力棒交给今天。
   gates: [{ metric: streak, min: 7 }]
   tiers:
@@ -136,7 +136,7 @@
     legendary: [{ metric: peakDayCommits, min: 70 }]
 - id: navigator
   name: 四季航海家
-  description: 提交足迹跨越了多个自然月。
+  description: 贡献足迹跨越了多个自然月。
   quip: 风向变了，航海日志还在更新。
   gates: [{ metric: activeMonths, min: 8 }]
   tiers:
