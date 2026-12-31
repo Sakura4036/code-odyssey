@@ -191,16 +191,35 @@ async function githubMerger(get: Get, key: PullKey, row: MergeEvidence, account:
   if (userId === account.id) return { ...key, userId, at }
 }
 
-async function giteeMerger(get: Get, key: PullKey, account: Account, session: Session) {
+function mergeTime(times: string[], listed: RawPull['merged_at'], session: Session) {
+  if (times.length === 1) return times[0]
+  if (listed) {
+    const instant = Date.parse(listed)
+    const match = times.find(at => Date.parse(at) === instant)
+    if (match) return match
+  }
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: session.timezone })
+  const day = date.format(Date.parse(times[0]))
+  const included = inYear(times[0], session)
+  let earliest = times[0]
+  for (const at of times.slice(1)) {
+    if (date.format(Date.parse(at)) !== day || inYear(at, session) !== included) throw new ApiError('invalid')
+    if (Date.parse(at) < Date.parse(earliest)) earliest = at
+  }
+  return earliest
+}
+
+async function giteeMerger(get: Get, key: PullKey, row: MergeEvidence, account: Account, session: Session) {
   const logs = await get('/pulls/' + key.number + '/operate_logs')
   if (!Array.isArray(logs)) throw new ApiError('invalid')
   const merges = logs.filter(row => row?.action_type === 'merged_pr')
   if (!merges.length) throw new ApiError('invalid')
   const userId = stableId(merges[0].user?.id)
-  const at = time(merges[0].created_at)
-  for (const row of merges.slice(1)) {
-    if (stableId(row.user?.id) !== userId || time(row.created_at) !== at) throw new ApiError('invalid')
-  }
+  const times = merges.map(log => {
+    if (stableId(log.user?.id) !== userId) throw new ApiError('invalid')
+    return time(log.created_at)
+  })
+  const at = mergeTime(times, row.merged_at, session)
   if (userId === account.id && inYear(at, session)) return { ...key, userId, at }
 }
 
@@ -312,7 +331,7 @@ export async function collectCollaboration(
                 const request = get(path)
                 if (wanted.has('reviews') && others.has(number) && !failures.reviews) logs.set(number, request)
                 return request
-              }, key, account, session)
+              }, key, candidates.get(number)!, account, session)
             if (event) merged[index] = event
             results[index] = []
           } else {

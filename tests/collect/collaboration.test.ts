@@ -262,6 +262,49 @@ test('Gitee merged_pr is independent of the author and shares one log fetch with
   }
 })
 
+function giteeMerge(merged_at: string | null, times: string[], secondActor = user) {
+  return collect('gitee', path => {
+    if (path.startsWith('?state=')) return [{ ...pull, state: 'merged', merged_at }]
+    assert.equal(path, '/10/operate_logs')
+    return times.map((created_at, i) => ({ action_type: 'merged_pr', user: i === 1 ? secondActor : user, created_at }))
+  }, undefined, { core: true })
+}
+
+test('Gitee duplicate merge logs prefer the listed instant even across local midnight and offsets', async () => {
+  for (const hour of ['15', '16']) {
+    const at = '2026-01-03T' + hour + ':00:00Z'
+    const earlier = new Date(Date.parse(at) - 1000).toISOString()
+    const listed = hour === '15' ? '2026-01-03T23:00:00+08:00' : '2026-01-04T00:00:00+08:00'
+    for (const times of [[earlier, at], [at, earlier]]) {
+      const result = await giteeMerge(listed, times)
+      assert.deepEqual(result.failures, {})
+      assert.deepEqual(result.merges, [{ platform: 'gitee', repoId: '42', number: 10, userId: '7', at }])
+    }
+  }
+})
+
+test('Gitee duplicate merge logs can resolve one report day without an exact match', async () => {
+  const times = ['2026-01-04T00:00:00Z', '2026-01-03T23:59:59Z']
+  for (const listed of [null, '2026-01-04T00:00:01Z']) {
+    const result = await giteeMerge(listed, times)
+    assert.deepEqual(result.failures, {})
+    assert.deepEqual(result.merges?.map(e => e.at), [times[1]])
+  }
+})
+
+test('Gitee duplicate merge logs leave conflicting actors, days and cutoff ambiguous', async () => {
+  const times = ['2026-01-03T15:59:59Z', '2026-01-03T16:00:00Z']
+  for (const result of [
+    await giteeMerge(times[1], times, other),
+    await giteeMerge(null, times),
+    await giteeMerge('2026-01-03T16:00:00.001Z', times),
+    await giteeMerge(null, ['2026-12-28T00:00:00Z', '2026-12-28T00:00:01Z']),
+  ]) {
+    assert.deepEqual(result.failures, { merges: 'invalid' })
+    assert.equal(result.merges, undefined)
+  }
+})
+
 test('missing merger evidence cannot discard verified PRs, issues or unrelated reviews', async () => {
   for (const platform of ['github', 'gitee'] as const) {
     const result = await collect(platform, path => {
