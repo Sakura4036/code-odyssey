@@ -1,6 +1,6 @@
 import { type Candidate, discover, type Repository, verifyRepository } from '../providers/discovery.js'
 import { ApiError } from '../providers/process.js'
-import { loadSelection, saveSelection, type Selection } from '../state/selection.js'
+import { choices, loadSelection, saveSelection, type RepositoryChoice } from '../state/selection.js'
 import { CliError, type Platform, resolveScope } from './args.js'
 import type { Prompt } from './prompt.js'
 import type { Session } from './session.js'
@@ -16,19 +16,14 @@ function key(repo: Repository) {
   return `${repo.platform}:${repo.fullName}`.toLowerCase()
 }
 
-function nextSelection(previous: Selection, rows: Row[]): Selection {
-  const visible = new Set(rows.map(row => row.repo.fullName.toLowerCase()))
-  const hidden = (name: string) => !visible.has(name.toLowerCase())
-  const result = {
-    selected: previous.selected.filter(hidden),
-    excluded: previous.excluded.filter(hidden),
-    seen: previous.seen.filter(hidden),
-  }
+function nextSelection(previous: RepositoryChoice[], rows: Row[]) {
+  const ids = new Set(rows.map(row => row.repo.id))
+  const names = new Set(rows.map(row => row.repo.fullName.toLowerCase()))
+  const repositories = previous.filter(item => item.id ? !ids.has(item.id) : !names.has(item.fullName.toLowerCase()))
   for (const { repo, state } of rows) {
-    result.seen.push(repo.fullName)
-    if (state === 'selected' || state === 'excluded') result[state].push(repo.fullName)
+    if (state !== 'blocked') repositories.push({ id: repo.id, fullName: repo.fullName, state })
   }
-  return result
+  return { repositories }
 }
 
 async function checkForks(chosen: Repository[], session: Session, prompt: Prompt) {
@@ -49,44 +44,50 @@ export async function selectRepositories(session: Session, prompt: Prompt): Prom
   const blocked = new Set(session.exclude.map(name => name.toLowerCase()))
   const orgs = new Set(session.orgs.map(name => name.toLowerCase()))
   const rows = new Map<string, Row>()
-  const history = new Map<Platform, Selection>()
+  const history = new Map<Platform, RepositoryChoice[]>()
   let complete = true
 
-  async function add(name: string) {
+  async function add(name: string, expectedId?: string) {
+    if (blocked.has(name.toLowerCase())) return
     const [platform, fullName] = name.split(':')
     const account = session.accounts.find(a => a.platform === platform)
     if (!account) throw new CliError('scope', '请指定已选平台。')
     const existing = rows.get(name.toLowerCase())
     const repo = existing?.repo ?? await verifyRepository(account, fullName, prompt.signal)
+    if (expectedId && repo.id !== expectedId) {
+      prompt.write(`${name} 仓库身份已变更，不沿用上次选择。`)
+      return
+    }
     const row = rows.get(key(repo)) ?? { repo, evidence: 'unknown', fresh: false, state: 'available' }
-    row.state = blocked.has(key(repo)) || blocked.has(name.toLowerCase()) ? 'blocked' : 'selected'
+    row.state = 'selected'
     rows.set(key(repo), row)
   }
 
   for (const account of session.accounts) {
     const { platform } = account
     if (restricted && !session.orgs.some(org => org.startsWith(platform + ':'))) continue
-    const previous = await loadSelection(account, session.year)
+    const previous = choices(await loadSelection(account, session.year))
     history.set(platform, previous)
-    const selected = new Set(previous.selected.map(name => name.toLowerCase()))
-    const excluded = new Set(previous.excluded.map(name => name.toLowerCase()))
-    const seen = new Set(previous.seen.map(name => name.toLowerCase()))
+    const saved = new Map(previous.map(item => [item.id ?? item.fullName.toLowerCase(), item.state]))
+    const visible = new Set<string>()
     const result = await discover(account, session, prompt.signal)
     for (const warning of result.warnings) prompt.write(warning)
     if (!result.complete) complete = false
     for (const { evidence, ...repo } of result.candidates) {
       const id = key(repo)
-      const name = repo.fullName.toLowerCase()
-      const inScope = restricted ? orgs.has(id.split('/')[0]) : selected.has(name) || evidence === 'year'
-      const state = blocked.has(id) ? 'blocked' : excluded.has(name) ? 'excluded' : inScope ? 'selected' : 'available'
-      rows.set(id, { repo, evidence, state, fresh: seen.size > 0 && !seen.has(name) })
+      visible.add(repo.id)
+      const prior = saved.get(repo.id) ?? saved.get(repo.fullName.toLowerCase())
+      const inScope = restricted ? orgs.has(id.split('/')[0]) : prior === 'selected' || evidence === 'year'
+      const state = blocked.has(id) ? 'blocked' : prior === 'excluded' ? 'excluded' : inScope ? 'selected' : 'available'
+      rows.set(id, { repo, evidence, state, fresh: saved.size > 0 && !prior })
     }
     if (restricted) continue
-    for (const name of previous.selected) {
-      const id = `${platform}:${name}`
+    for (const item of previous) {
+      if (item.state !== 'selected' || item.id && visible.has(item.id)) continue
+      const id = `${platform}:${item.fullName}`
       if (rows.has(id.toLowerCase())) continue
       try {
-        await add(id)
+        await add(id, item.id)
       } catch (error) {
         if (!(error instanceof ApiError) || !['not-found', 'forbidden'].includes(error.code)) throw error
         prompt.write(`${id} 暂不可见，保留上次选择，本轮跳过。`)
@@ -105,6 +106,11 @@ export async function selectRepositories(session: Session, prompt: Prompt): Prom
       found = true
       const { platform, fullName } = row.repo
       prompt.write(`${marks[row.state]} ${platform}:${fullName} · ${labels[row.evidence]}${row.fresh ? ' · 新增' : ''}`)
+    }
+    for (const name of blocked) {
+      if (rows.has(name) || !name.includes(term)) continue
+      prompt.write(`[-] --exclude ${name}`)
+      found = true
     }
     if (!found) prompt.write('没有匹配的候选，可用 add 手动补入仓库。')
   }

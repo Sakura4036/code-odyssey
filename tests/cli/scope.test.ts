@@ -17,7 +17,13 @@ const { HOME, USER_ID, ROUND } = process.env
 require('node:fs').appendFileSync(HOME + '/calls', '${name} ' + path + '\\n')
 const output = value => console.log(JSON.stringify(value))
 const names = ['team/active', 'team/recent', 'lab/archive', 'team/new', 'lab/review']
-const repo = full_name => ({ id: names.indexOf(full_name)+1, full_name, default_branch: 'main',
+function repoId(name) {
+  if (ROUND === 'renamed' && name === 'team/moved') return 1
+  if (ROUND === 'renamed' && name === 'team/recent') return 92
+  if (ROUND === 'reused' && name === 'lab/archive') return 93
+  return names.indexOf(name)+1
+}
+const repo = full_name => ({ id: repoId(full_name), full_name, default_branch: 'main',
   fork: ROUND.startsWith('fork') && full_name.startsWith('team/')
 })
 const contribution = nameWithOwner => ({ repository: {
@@ -32,7 +38,7 @@ else if (path === 'graphql') {
     pullRequestReviewContributionsByRepository: [contribution('lab/review')]
   }}}})
 } else if (path.startsWith('/user/repos')) {
-  const repos = ['team/active','team/recent']
+  const repos = [ROUND === 'renamed' ? 'team/moved' : 'team/active','team/recent']
   if (ROUND === 'next') repos.push('team/new')
   output(repos.map(repo))
 } else if (path.startsWith('/users/alice/events')) {
@@ -162,4 +168,32 @@ test('only confirmed forks load parent metadata and reject changed identity', po
   const changed = run(['done', 'y'], [], 'fork-changed')
   assert.notEqual(changed.status, 0)
   assert.match(changed.output, /仓库身份已变更/)
+})
+
+test('renames preserve exclusion and name reuse does not inherit a selected identity', posix, t => {
+  const { run } = fixture(t)
+  const first = run(['remove team/active', 'add team/recent', 'add lab/archive', 'done', 'y'])
+  assert.deepEqual(first.selected, ['github:lab/archive', 'github:lab/review', 'github:team/recent'])
+  const moved = run(['done', 'y'], [], 'renamed')
+  assert.match(moved.output, /已排除 github:team\/moved/)
+  assert.match(moved.output, /\[ \] github:team\/recent .*新增/)
+  assert.deepEqual(moved.selected, ['github:lab/archive', 'github:lab/review'])
+  const reused = run(['done', 'y'], [], 'reused')
+  assert.deepEqual(reused.selected, ['github:lab/review', 'github:team/recent'])
+  assert.deepEqual(run(['done', 'y']).selected, first.selected)
+})
+
+test('explicit exclusion preempts verification for explicit, manual and hidden prior selections', posix, t => {
+  const { run, calls } = fixture(t)
+  const requested = run(['add team/gone', 'done', 'y'],
+    ['--repo', 'team/gone', '--exclude', 'team/Gone', '--repo', 'team/active'])
+  assert.deepEqual(requested.selected, ['github:team/active'])
+  assert.match(requested.output, /--exclude github:team\/[Gg]one/)
+  assert.doesNotMatch(calls(), /\/repos\/team\/gone/)
+  const prior = run(['add lab/archive', 'done', 'y'])
+  assert.ok(prior.selected.includes('github:lab/archive'))
+  const offset = calls().length
+  const hidden = run(['done', 'y'], ['--exclude', 'lab/archive'], 'hidden')
+  assert.equal(hidden.status, 0, hidden.output)
+  assert.doesNotMatch(calls().slice(offset), /\/repos\/lab\/archive/)
 })

@@ -93,3 +93,17 @@ test('replacement keeps a complete selection and leaves no temporary files', asy
   assert.deepEqual(await loadSelection(account, 2024), update)
   assert.equal((await readdir(join(dir, '.code-odyssey', 'state'))).length, 1)
 })
+
+test('stable identities survive name reuse and malformed updates preserve the last selection', async t => {
+  await home(t)
+  const original = { id: '31', fullName: 'team/demo', state: 'excluded' } as const
+  const replacement = { id: '33', fullName: 'team/demo', state: 'available' } as const
+  const repositories = [original, replacement]
+  await saveSelection(account, 2024, { repositories })
+  for (const id of ['31', '', '0', '1.2']) {
+    await assert.rejects(saveSelection(account, 2024, {
+      repositories: [original, { ...replacement, id }],
+    }), { code: 'state' })
+  }
+  assert.deepEqual((await loadSelection(account, 2024)).repositories, repositories)
+})

@@ -152,7 +152,7 @@ function recoverable(error: unknown): error is ApiError {
   return error instanceof ApiError && !['auth', 'missing', 'cancelled', 'rate'].includes(error.code)
 }
 
-async function giteeActivity(account: Account, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, empty: Set<string>) {
+async function giteeActivity(account: Account, excluded: Set<string>, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, empty: Set<string>) {
   const path = '/users/' + encodeURIComponent(account.login) + '/events'
   const events = await api<Activity[]>('gitee', path, { signal })
   if (!Array.isArray(events)) throw new ApiError('invalid')
@@ -163,7 +163,7 @@ async function giteeActivity(account: Account, from: number, to: number, signal:
     if (!Number.isFinite(time)) continue
     const id = stableId(event.repo?.id)
     const fullName = event.repo?.full_name
-    if (!id || empty.has(id) || !validName(fullName)) continue
+    if (!id || empty.has(id) || !validName(fullName) || excluded.has('gitee:' + fullName.toLowerCase())) continue
     const qualifies = ['PushEvent', 'PullRequestReviewEvent', 'PullRequestReviewCommentEvent'].includes(event.type)
       || (event.type === 'PullRequestEvent' && event.payload?.action === 'opened')
     const existing = candidates.get(id)
@@ -206,7 +206,8 @@ export async function discover(account: Account, session: Session, signal: Abort
   if (empty.size) warnings.push(`已跳过 ${empty.size} 个无默认分支的仓库。`)
   if (platform === 'gitee') {
     warnings.push('Gitee 仅抽查最近一页活动，无法覆盖全年或完整审查记录，可能遗漏旧仓库。')
-    await attempt('近期活动', () => giteeActivity(account, from, to, signal, candidates, empty))
+    const excluded = new Set(session.exclude.map(name => name.toLowerCase()))
+    await attempt('近期活动', () => giteeActivity(account, excluded, from, to, signal, candidates, empty))
   }
   return { candidates: [...candidates.values()], warnings, complete }
 }

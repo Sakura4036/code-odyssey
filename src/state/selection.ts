@@ -6,10 +6,26 @@ import { join } from 'node:path'
 import { CliError } from '../cli/args.js'
 import type { Account } from '../providers/identity.js'
 
+export interface RepositoryChoice {
+  id?: string
+  fullName: string
+  state: 'selected' | 'excluded' | 'available'
+}
+
 export interface Selection {
+  repositories?: RepositoryChoice[]
   selected: string[]
   excluded: string[]
   seen: string[]
+}
+
+export function choices(selection: Selection): RepositoryChoice[] {
+  if (selection.repositories) return selection.repositories
+  const selected = new Set(selection.selected)
+  const excluded = new Set(selection.excluded)
+  return [...new Set([...selection.seen, ...selected, ...excluded])].map(fullName => ({
+    fullName, state: selected.has(fullName) ? 'selected' : excluded.has(fullName) ? 'excluded' : 'available',
+  }))
 }
 
 function checkPath({ platform, id }: Account, year: number, create: boolean) {
@@ -48,6 +64,27 @@ function validated(input: unknown): Selection {
       item.split('/').length === 2 && item.split('/').every(part =>
         part && part !== '.' && part !== '..' && !/[\s:\\?#%\p{Cc}\p{Cf}]/u.test(part)))
   }
+  if (value?.repositories !== undefined) {
+    if (!Array.isArray(value.repositories)) throw new CliError('state', '仓库选择格式无效。')
+    const keys = new Set<string>()
+    const repositories: RepositoryChoice[] = []
+    const result: Selection = { selected: [], excluded: [], seen: [], repositories }
+    for (const item of value.repositories) {
+      if (!item || !names([item.fullName]) ||
+          item.id !== undefined && (typeof item.id !== 'string' || !/^[1-9]\d*$/.test(item.id)) ||
+          !['selected', 'excluded', 'available'].includes(item.state)) {
+        throw new CliError('state', '仓库身份或选择状态无效。')
+      }
+      const { id, fullName, state } = item
+      const key = id ?? fullName.toLowerCase()
+      if (keys.has(key)) throw new CliError('state', '仓库选择记录重复。')
+      keys.add(key)
+      repositories.push({ id, fullName, state })
+      result.seen.push(fullName)
+      if (state !== 'available') result[state].push(fullName)
+    }
+    return result
+  }
   if (!value || !names(value.selected) || !names(value.excluded) || !names(value.seen)) {
     throw new CliError('state', '仓库选择格式无效，请检查本地选择记录。')
   }
@@ -77,8 +114,9 @@ export async function loadSelection(account: Account, year: number): Promise<Sel
   }
 }
 
-export async function saveSelection(account: Account, year: number, selection: Selection): Promise<void> {
-  const body = JSON.stringify(validated(selection))
+export async function saveSelection(account: Account, year: number, selection: Selection | { repositories: RepositoryChoice[] }): Promise<void> {
+  const checked = validated(selection)
+  const body = JSON.stringify(checked.repositories ? { repositories: checked.repositories } : checked)
   try {
     const file = checkPath(account, year, true)!
     if (lstatSync(file, { throwIfNoEntry: false })) await read(file)

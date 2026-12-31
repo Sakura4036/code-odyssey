@@ -48,7 +48,7 @@ test('own pulls use creation year and current state, never query reviews on own 
 })
 
 const review = { id: 1, user, state: 'APPROVED', submitted_at: start }
-const line = { id: 1, user, created_at: start, path: 'f.ts' }
+const line = { id: 1, user, created_at: start, path: 'f.ts', line: 1 }
 
 test('same old PR on both platforms has two reviews and three line comments per platform', async () => {
   const participated = new Set<string>()
@@ -149,4 +149,40 @@ test('up to four workers, fatal auth aborts live requests and stops scheduling',
   assert.equal(started, 4)
   assert.equal(cancelled, 3)
   await assert.rejects(collect('gitee', () => assert.fail('should not run'), AbortSignal.abort()), { code: 'cancelled' })
+})
+
+test('Gitee needs independent line evidence even when the endpoint is filtered', async () => {
+  const base = { id: 1, user, created_at: start }
+  for (const comment of [base, { ...base, path: 'x.ts' }, { ...base, path: 'x.ts', position: null }]) {
+    const result = await collect('gitee', path => {
+      if (path.startsWith('?')) return [pull, { ...pull, user, number: 11, created_at: start }]
+      if (path.includes('/comments')) return [comment]
+      return [{ ...base, action_type: 'check_pass' }]
+    })
+    assert.deepEqual(result.failures, { comments: 'invalid' })
+    assert.equal(result.comments, undefined)
+    assert.deepEqual(result.reviews?.map(r => r.id), ['1'])
+    assert.deepEqual(result.pulls?.map(p => p.number), [11])
+  }
+})
+
+test('missing Gitee operation type leaves formal review unknown, preserving confirmed line activity', async () => {
+  const base = { id: 1, user, created_at: start }
+  const result = await collect('gitee', path => {
+    if (path.startsWith('?')) return [pull]
+    if (path.includes('/operate_logs')) return [base]
+    return [
+      { ...base, comment_type: 'diff_comment' },
+      { ...base, id: 2, path: 'x.ts', line: 7 },
+      { ...base, id: 3, path: 'x.ts', position: 5 },
+      { ...base, id: 4, path: 'x.ts', diff_hunk: '@@ -1 +1 @@' },
+      { ...base, id: 5, comment_type: 'normal_comment' },
+      { ...base, id: 6, user: { ...user, type: 'Bot' } },
+      { ...base, id: 7, comment_type: 'pr_comment' },
+      { ...base, id: 8, line: 12, commit_id: 'a'.repeat(40) },
+    ]
+  })
+  assert.deepEqual(result.failures, { reviews: 'invalid' })
+  assert.equal(result.reviews, undefined)
+  assert.deepEqual(result.comments?.map(c => c.id), ['1', '2', '3', '4', '8'])
 })

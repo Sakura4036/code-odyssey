@@ -67,11 +67,11 @@ test('only qualifying Gitee events by this actor inside the frozen year promote 
     '/users/owl/events': [
       event(1), { ...event(2), created_at: '2024-12-31T15:59:59Z' },
       { ...event(3), actor: { id: 7 } }, { ...event(4), type: 'PullRequestCommentEvent' },
-      { ...event(5), created_at: '2025-07-02T00:00:00Z' }, event(6),
+      { ...event(5), created_at: '2025-07-02T00:00:00Z' }, event(6), event(7),
     ],
     '/repos/owl/r6': { ...repo(6), parent: { id: 2 }, language: 'Go' },
   })
-  const result = await discover(gitee, { ...session, cutoff: '2025-07-01T12:00:00Z' }, signal)
+  const result = await discover(gitee, { ...session, exclude: ['gitee:Owl/r7'], cutoff: '2025-07-01T12:00:00Z' }, signal)
   assert.equal(result.complete, true)
   assert.ok(result.warnings.length)
   assert.deepEqual(result.candidates.filter(c => c.evidence === 'year').map(c => c.id), ['1', '6'])

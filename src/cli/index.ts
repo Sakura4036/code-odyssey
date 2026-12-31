@@ -1,3 +1,4 @@
+import { clearCache } from '../cache/details.js'
 import { CliError, parseArgs } from './args.js'
 import { createPrompt } from './prompt.js'
 import { selectRepositories } from './repositories.js'
@@ -34,7 +35,8 @@ try {
       console.log(createRequire(import.meta.url)('../../package.json').version)
       break
     case 'clear-cache':
-      throw new CliError('unavailable', '清理功能尚未接入，缓存未改动。')
+      console.log(`已清理 ${await clearCache()} 条详情缓存。`)
+      break
     case 'generate': {
       const prompt = createPrompt()
       try {

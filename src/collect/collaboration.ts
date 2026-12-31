@@ -91,16 +91,33 @@ interface RawEvent {
   action_type?: string
   comment_type?: string
   path?: string
+  subject_type?: string
+  position?: number
+  original_position?: number
+  line?: number
+  original_line?: number
+  diff_hunk?: string
+  commit_id?: string
 }
 
 function qualifies(row: RawEvent, platform: Platform, category: Category) {
   if (row.user?.type === 'Bot') return false
   if (category === 'comments') {
-    if (row.comment_type && row.comment_type !== 'diff_comment') return false
-    return platform === 'gitee' || typeof row.path === 'string' && row.path.length > 0
+    if (row.subject_type === 'file' || row.comment_type === 'normal_comment' || row.comment_type === 'pr_comment') return false
+    if (row.comment_type === 'diff_comment') return true
+    const located = [row.position, row.original_position, row.line, row.original_line]
+      .some(n => typeof n === 'number' && Number.isSafeInteger(n) && n > 0)
+    const diff = typeof row.diff_hunk === 'string' && row.diff_hunk.trim()
+    if (platform === 'gitee' && located && /^[a-f0-9]{40}$/i.test(row.commit_id ?? '')) return true
+    if (typeof row.path === 'string' && row.path.trim() && (located || diff)) return true
+    throw new ApiError('invalid')
   }
-  if (platform === 'gitee') return row.action_type === 'check_pass'
-  return ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(row.state ?? '')
+  if (platform === 'gitee') {
+    if (typeof row.action_type !== 'string' || !row.action_type.trim()) throw new ApiError('invalid')
+    return row.action_type === 'check_pass'
+  }
+  if (typeof row.state !== 'string' || !row.state.trim()) throw new ApiError('invalid')
+  return ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(row.state)
 }
 
 async function events(
@@ -113,7 +130,10 @@ async function events(
   const result = new Map<string, ReviewEvent>()
   await pages<RawEvent>(get, `/${number}/${endpoint}`, row => {
     const id = stableId(row.id)
-    if (!qualifies(row, platform, category) || stableId(row.user?.id) !== account.id) return id
+    const actor = row.user?.id == null ? undefined : stableId(row.user.id)
+    if (actor && actor !== account.id) return id
+    if (!qualifies(row, platform, category)) return id
+    if (!actor) throw new ApiError('invalid')
     const at = time(category === 'reviews' && !logs ? row.submitted_at : row.created_at)
     if (inYear(at, session)) {
       const kind = category === 'reviews' ? 'review' : 'comment'

@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | [T11 启动 CLI 并查看帮助](01-task-entry.md) | 无 | done | c16c78b + S1 入口改动。含空格干净副本 npm install、帮助和版本 0.1.0 正常，npm test -- tests/cli/entry.test.ts 6/6。git check-ignore 验证默认文件和序号，测试与示例可跟踪。 |
 | [T12 选中当前账号、平台与年份](02-task-accounts.md) | T11 | done | efb4700 + S1 账号改动。session 与 process 定向测试首轮 8/8，单平台与双平台实机身份及字段见 L3。进程默认 120 秒和 32 MiB，超限、截断与取消均不透传输出。 |
-| [T13 发现、补选与复用仓库](03-task-scope.md) | T12 | done | efb4700 + S1 选仓改动。discovery、selection、scope、session 定向合跑 25/25，npm run typecheck 通过。补齐无默认分支跳过、Fork 身份复核、旧排除和发现失败保护。 |
+| [T13 发现、补选与复用仓库](03-task-scope.md) | T12 | done | 首轮 25/25 后早审发现改名排除与同轮排除请求问题，现已验证稳定 ID 及验证前排除，见 A02。 |
 
 ## 组合验收
 
@@ -25,6 +25,8 @@
   通过。efb4700 和 S1 工作区，Node 24.18，入口 6 例与 session 7 例。空 PATH 下帮助可用，无工具、单端、双端、取消和显式缺端均符合预期。
 
 - [x] **A02 · L2**　连续启动两次向导，再切换账号。比对实际确认清单和保存的选择，手动补入与排除有效，账号互不污染。回顾往年时能区分该年证据、近期活动和未验证范围。
+
+  通过。7ee7157 后早审新增按稳定 ID 识别改名与同名新仓、显式排除项零请求，scope、selection 与采集缓存等复验 32/32。再补 Gitee 活动独有的已排除仓库，修复前误发核验请求，修复后合并定向复验 48/48。
 
   通过。npm test -- tests/cli/scope.test.ts tests/cli/selection.test.ts tests/cli/discovery.test.ts 的临时 HOME 连续回放，新候选可见，手动补仓和排除在重跑保留，临时范围、换账号和年份隔离。Fork 缺来源的反例先失败，确认后补查并校验 ID 后通过。
 
