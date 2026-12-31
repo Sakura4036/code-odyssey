@@ -1,0 +1,7 @@
+node_modules/
+/dist/
+/coverage/
+/code-odyssey-[0-9][0-9][0-9][0-9].html
+/code-odyssey-[0-9][0-9][0-9][0-9]-[0-9]*.html
+/code-odyssey-[0-9][0-9][0-9][0-9].json
+/code-odyssey-[0-9][0-9][0-9][0-9]-[0-9]*.json
