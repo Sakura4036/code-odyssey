@@ -1,3 +1,4 @@
+import { githubPages, githubQuery } from '../providers/github.js'
 import type { Platform } from '../cli/args.js'
 import type { Session } from '../cli/session.js'
 import type { Repository } from '../providers/discovery.js'
@@ -226,6 +227,108 @@ async function giteeMerger(get: Get, key: PullKey, row: MergeEvidence, account: 
 type Interrupted = (data: Omit<Collaboration, 'failures'>) => void
 type Detail = 'merges' | Category
 
+export interface CollaborationProgress {
+  reviews: Map<number, ReviewEvent[]>
+  comments: Map<number, ReviewEvent[]>
+  merges: Map<number, { listed: MergeEvidence['merged_at'], event?: ContributionEvent }>
+  write(message: string): void
+}
+
+async function githubActivity(
+  repo: Repository, account: Account, session: Session, request: typeof api, signal: AbortSignal,
+  get: Get, fields: readonly Field[], interrupted?: Interrupted,
+): Promise<Collaboration> {
+  const query = githubQuery(repo, account, request, signal)
+  const result: Collaboration = { failures: {} }
+  const base = { platform: repo.platform, repoId: repo.id }
+  const mine = new Set<number>()
+  const known = new Set<number>()
+  const partial = () => {
+    const { failures, ...data } = result
+    interrupted?.(data)
+  }
+  try {
+    if (fields.includes('issues')) {
+      const list: ContributionEvent[] = []
+      try {
+        for await (const row of githubPages(query, 'issues', account.login)) {
+          if (stableId(row.author?.databaseId) !== account.id) throw new ApiError('invalid')
+          if (inYear(time(row.createdAt), session)) list.push({ ...base, userId: account.id, number: row.number, at: row.createdAt })
+        }
+        result.issues = list
+      } catch (error) {
+        result.failures.issues = failure(error)
+      }
+    }
+    const dependent = fields.filter(k => k !== 'issues')
+    if (!dependent.length) return result
+    const pulls: Pull[] = [], merges: ContributionEvent[] = [], reviews: ReviewEvent[] = []
+    try {
+      for await (const row of githubPages(query, 'pullRequests', account.login)) {
+        const key = { ...base, number: row.number }
+        known.add(row.number)
+        if (String(row.author?.databaseId) === account.id) {
+          mine.add(row.number)
+          if (inYear(time(row.createdAt), session)) {
+            if (!['MERGED', 'OPEN', 'CLOSED'].includes(row.state)) throw new ApiError('invalid')
+            pulls.push({ ...key, authorId: account.id, createdAt: row.createdAt, state: row.state.toLowerCase() as Pull['state'] })
+          }
+        }
+        if (fields.includes('merges') && row.state === 'MERGED' && inYear(time(row.mergedAt), session)) {
+          if (!row.mergedBy) result.failures.merges = 'invalid'
+          else if (String(row.mergedBy.databaseId) === account.id) merges.push({ ...key, userId: account.id, at: row.mergedAt! })
+        }
+        if (!fields.includes('reviews') || mine.has(row.number) || result.failures.reviews) continue
+        try {
+          if (!Array.isArray(row.reviews?.nodes) || !Number.isSafeInteger(row.reviews.totalCount)) throw new ApiError('invalid')
+          if (row.reviews.totalCount !== row.reviews.nodes.length) {
+            reviews.push(...await events(get, key, 'reviews', account, session))
+            continue
+          }
+          for (const review of row.reviews.nodes) {
+            if (stableId(review?.author?.databaseId) !== account.id) throw new ApiError('invalid')
+            if (qualifies({ id: review.databaseId, state: review.state }, 'github', 'reviews') && inYear(time(review.submittedAt), session)) {
+              reviews.push({ ...key, userId: account.id, id: stableId(review.databaseId), kind: 'review', at: review.submittedAt })
+            }
+          }
+        } catch (error) {
+          result.failures.reviews = failure(error)
+        }
+      }
+    } catch (error) {
+      const code = failure(error)
+      for (const k of dependent) result.failures[k] = code
+      return result
+    }
+    if (fields.includes('pulls')) result.pulls = pulls
+    if (fields.includes('merges') && !result.failures.merges) result.merges = merges
+    if (fields.includes('reviews') && !result.failures.reviews) result.reviews = reviews
+    if (fields.includes('comments')) {
+      const comments = new Map<string, ReviewEvent>()
+      try {
+        const since = new Date(Date.UTC(session.year, 0, 1) - 86400000).toISOString()
+        await pages<RawEvent & { pull_request_url: string }>(get,
+          '/pulls/comments?sort=created&direction=asc&since=' + encodeURIComponent(since), row => {
+            const id = stableId(row.id)
+            if (row.user?.id != null && stableId(row.user.id) !== account.id) return id
+            if (!qualifies(row, 'github', 'comments') || !inYear(time(row.created_at), session)) return id
+            const number = Number(row.pull_request_url?.match(/\/pulls\/(\d+)$/)?.[1])
+            if (!known.has(number) || !row.user?.id) throw new ApiError('invalid')
+            if (!mine.has(number)) comments.set(id, { ...base, userId: account.id, number, kind: 'comment', id, at: row.created_at! })
+            return id
+          })
+        result.comments = [...comments.values()]
+      } catch (error) {
+        result.failures.comments = failure(error)
+      }
+    }
+    return result
+  } catch (error) {
+    if (error instanceof ApiError && error.stopsPlatform) partial()
+    throw error
+  }
+}
+
 export function collectCore(
   repo: Repository, account: Account, session: Session, request: typeof api = api, signal?: AbortSignal,
   onInterrupted?: Interrupted, fields: readonly ('issues' | 'pulls' | 'merges')[] = ['issues', 'pulls', 'merges'],
@@ -236,6 +339,7 @@ export function collectCore(
 export async function collectCollaboration(
   repo: Repository, account: Account, session: Session, request: typeof api = api, signal?: AbortSignal,
   onInterrupted?: Interrupted, fields: readonly Field[] = ['issues', 'pulls', 'merges', 'reviews', 'comments'],
+  progress?: CollaborationProgress,
 ): Promise<Collaboration> {
   const { platform, id: repoId } = repo
   if (platform !== account.platform) throw new ApiError('invalid')
@@ -246,6 +350,7 @@ export async function collectCollaboration(
     if (stop.aborted) throw new ApiError('cancelled')
     return request(platform, base + path, { signal: stop })
   }
+  if (platform === 'github' && repo.large) return githubActivity(repo, account, session, request, stop, get, fields, onInterrupted)
   const failures: Collaboration['failures'] = {}
   const data: Omit<Collaboration, 'failures'> = {}
   const pulls = new Map<number, Pull>()
@@ -314,6 +419,10 @@ export async function collectCollaboration(
       if (wanted.has('reviews')) tasks.push({ number, category: 'reviews' })
       if (wanted.has('comments')) tasks.push({ number, category: 'comments' })
     }
+    let completed = 0
+    let reused = 0
+    const update = () => progress?.write(`${platform}:${repo.fullName} 协作明细 ${completed}/${tasks.length}，本轮复用 ${reused}`)
+    if (tasks.length) update()
     const pending = tasks.entries()
     const logs = new Map<number, Promise<unknown>>()
     async function worker() {
@@ -325,20 +434,30 @@ export async function collectCollaboration(
         try {
           const key = { platform, repoId, number }
           if (category === 'merges') {
-            const event = platform === 'github'
+            const previous = progress?.merges.get(number)
+            const listed = candidates.get(number)!.merged_at
+            const cached = previous && previous.listed === listed
+            if (cached) reused++
+            const event = cached ? previous.event : platform === 'github'
               ? await githubMerger(get, key, candidates.get(number)!, account, session)
               : await giteeMerger(path => {
                 const request = get(path)
                 if (wanted.has('reviews') && others.has(number) && !failures.reviews) logs.set(number, request)
                 return request
               }, key, candidates.get(number)!, account, session)
+            progress?.merges.set(number, { listed, event })
             if (event) merged[index] = event
             results[index] = []
           } else {
             const shared = category === 'reviews' && logs.get(number)
             if (shared) logs.delete(number)
-            results[index] = await events(shared ? () => shared : get, key, category, account, session)
+            const cached = progress?.[category].get(number)
+            if (cached) reused++
+            results[index] = cached ?? await events(shared ? () => shared : get, key, category, account, session)
+            progress?.[category].set(number, results[index])
           }
+          completed++
+          if (completed === tasks.length || completed % 100 === 0) update()
         } catch (error) {
           const code = failure(error)
           failures[category] ??= code

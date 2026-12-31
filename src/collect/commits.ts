@@ -1,3 +1,4 @@
+import { authoredTips } from '../providers/github.js'
 import type { Session } from '../cli/session.js'
 import type { Repository } from '../providers/discovery.js'
 import type { Account } from '../providers/identity.js'
@@ -90,7 +91,13 @@ export async function collectCommits(
   const commits: Commit[] = []
   const controller = new AbortController()
   const stop = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
-  const tips = [...new Set([head, ...branches.values()])]
+  let tips = [...new Set([head, ...branches.values()])]
+  if (repo.platform === 'github' && repo.large) {
+    const { hits, calls } = await authoredTips(repo, account, tips, request, stop, progress)
+    requests += calls
+    if (!hits.length) return { head, pages: 0, requests, termination: 'no-author', commits }
+    tips = hits
+  }
   let pages = 0
   let termination = ''
   let finished = 0
@@ -146,7 +153,7 @@ export async function collectCommits(
   }
 
   if (tips.length > 10) report()
-  accept(await history(head, 100))
+  accept(await history(tips[0], 100))
   const remaining = tips.slice(1).filter(tip => !covered.has(tip))
   finished = tips.length - remaining.length
   const width = repo.platform === 'gitee' ? 3 : 5

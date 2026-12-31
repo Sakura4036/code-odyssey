@@ -11,6 +11,7 @@ export interface Repository {
   language?: string
   fork?: boolean
   parentId?: string
+  large?: boolean
 }
 
 export interface Candidate extends Repository {
@@ -19,6 +20,8 @@ export interface Candidate extends Repository {
 
 type RestRepository = {
   node_id?: string
+  stargazers_count?: number
+  open_issues_count?: number
   id?: number | string
   full_name?: string
   default_branch?: string
@@ -44,6 +47,7 @@ function repository(platform: Platform, raw: RestRepository): Repository {
     throw new ApiError('invalid')
   }
   const result: Repository = { platform, id, fullName: raw.full_name, defaultBranch: raw.default_branch }
+  if (platform === 'github' && Math.max(raw.stargazers_count ?? 0, raw.open_issues_count ?? 0) >= 1000) result.large = true
   if (typeof raw.language === 'string' && raw.language) result.language = raw.language
   if (typeof raw.fork === 'boolean') result.fork = raw.fork
   const parentId = stableId(raw.parent?.id)
@@ -79,6 +83,7 @@ type Contribution = {
     defaultBranchRef?: { name: string }
     primaryLanguage?: { name: string }
     isFork?: boolean
+    stargazerCount?: number
     parent?: { databaseId: number }
   }
 }
@@ -89,7 +94,7 @@ interface Hints {
 }
 
 async function githubContributions(account: Account, from: number, to: number, signal: AbortSignal, candidates: Map<string, Candidate>, hints: Hints, request: typeof api) {
-  const repoFields = 'repository { databaseId nameWithOwner defaultBranchRef{name} primaryLanguage{name} isFork parent{databaseId} }'
+  const repoFields = 'repository { databaseId nameWithOwner defaultBranchRef{name} primaryLanguage{name} stargazerCount isFork parent{databaseId} }'
   const fields = groups.map(key => `${key}(maxRepositories:100) { ${repoFields} }`)
   const query = `query { viewer {
     id databaseId
@@ -118,7 +123,7 @@ async function githubContributions(account: Account, from: number, to: number, s
     try {
       const repo = repository('github', {
         id: raw?.databaseId, full_name: raw?.nameWithOwner, default_branch: raw?.defaultBranchRef?.name,
-        language: raw?.primaryLanguage?.name, fork: raw?.isFork, parent: { id: raw?.parent?.databaseId },
+        language: raw?.primaryLanguage?.name, stargazers_count: raw?.stargazerCount, fork: raw?.isFork, parent: { id: raw?.parent?.databaseId },
       })
       if (candidates.get(repo.id)?.evidence !== 'year') candidates.set(repo.id, { ...repo, evidence })
     } catch (error) {
