@@ -268,7 +268,7 @@ export async function collectCollaboration(
         if (!Number.isSafeInteger(number)) throw new ApiError('invalid')
         if (wanted.has('merges')) {
           try {
-            if (state(row) === 'merged' && (!row.merged_at || inYear(time(row.merged_at), session))) {
+            if (state(row) === 'merged' && (platform === 'gitee' || !row.merged_at || inYear(time(row.merged_at), session))) {
               candidates.set(number, { number, merged_at: row.merged_at, merged_by: row.merged_by })
             }
           } catch (error) {

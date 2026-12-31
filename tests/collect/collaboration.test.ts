@@ -249,13 +249,13 @@ test('Gitee merged_pr is independent of the author and shares one log fetch with
         { ...pull, number: 12, user, created_at: start }, { ...pull, number: 13, user, merged_at: before },
       ]
       if (path.startsWith('/10/comments?') && !core) return []
-      assert.match(path, /^\/(10|11|12)\/operate_logs$/)
+      assert.match(path, /^\/(10|11|12|13)\/operate_logs$/)
       logs.push(path)
       const merge = { id: 4, action_type: 'merged_pr', user: path.startsWith('/11/') ? other : user, created_at: at }
       return [merge, merge, { ...merge, id: 5, action_type: 'check_pass' }]
     }, undefined, { core })
-    assert.deepEqual(logs.sort(), ['/10/operate_logs', '/11/operate_logs', '/12/operate_logs'])
-    assert.deepEqual(result.merges, [10, 12].map(number => ({ platform: 'gitee', repoId: '42', number, userId: '7', at })))
+    assert.deepEqual(logs.sort(), ['/10/operate_logs', '/11/operate_logs', '/12/operate_logs', '/13/operate_logs'])
+    assert.deepEqual(result.merges, [10, 12, 13].map(number => ({ platform: 'gitee', repoId: '42', number, userId: '7', at })))
     assert.deepEqual(result.pulls?.map(p => p.number), [11, 12])
     assert.deepEqual(result.reviews?.map(e => e.number), core ? undefined : [10])
     assert.deepEqual(result.failures, {})
@@ -269,6 +269,15 @@ function giteeMerge(merged_at: string | null, times: string[], secondActor = use
     return times.map((created_at, i) => ({ action_type: 'merged_pr', user: i === 1 ? secondActor : user, created_at }))
   }, undefined, { core: true })
 }
+
+test('Gitee uses the operation year in both directions when the PR list crosses local New Year', async () => {
+  const excluded = await giteeMerge(start, [before])
+  assert.deepEqual(excluded.failures, {})
+  assert.deepEqual(excluded.merges, [])
+  const included = await giteeMerge(before, [start])
+  assert.deepEqual(included.failures, {})
+  assert.deepEqual(included.merges, [{ platform: 'gitee', repoId: '42', number: 10, userId: '7', at: start }])
+})
 
 test('Gitee duplicate merge logs prefer the listed instant even across local midnight and offsets', async () => {
   for (const hour of ['15', '16']) {
