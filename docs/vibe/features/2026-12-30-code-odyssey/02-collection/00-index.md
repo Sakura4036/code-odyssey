@@ -12,9 +12,9 @@
 
 | 任务 | 任务前置 | 状态 | 实际观察与证据 |
 | --- | --- | --- | --- |
-| [T21 还原本人默认分支提交](01-task-commits.md) | T13 | todo | 尚未执行 |
-| [T22 统计发起与参与的 PR](02-task-collaboration.md) | T13 | todo | 尚未执行 |
-| [T23 获取增删并支持中断恢复](03-task-stats.md) | T21 | todo | 尚未执行 |
+| [T21 还原本人默认分支提交](01-task-commits.md) | T13 | done | f9f9242 + S2 工作区。commits.test.ts 4/4。真实双平台首仓各 1 页，关联 ID 与 46、4 条入年提交相符。另一个大仓 1 次取头、8 页至短页，父链闭合，本人 0 条。 |
+| [T22 统计发起与参与的 PR](02-task-collaboration.md) | T13 | done | collaboration.test.ts 6/6，4 并发中认证失效会中止其他 3 项。两端首仓本人 PR 分别 1、2 个，均无他人 PR。操作日志字段见 S1，Gitee 行评正例继续在年度样本核对。 |
+| [T23 获取增删并支持中断恢复](03-task-stats.md) | T21 | doing | 详情请求、队列和缓存分开实施 |
 | [T24 处理限流与逐仓失败](04-task-recovery.md) | T22、T23 | todo | 尚未执行 |
 | [T25 核对年度数字和镜像分组](05-task-facts.md) | T24 | todo | 尚未执行 |
 | [T26 通过 CLI 导出可核对的统计](06-task-export.md) | T25 | todo | 尚未执行 |
