@@ -1,0 +1,4 @@
+rare: { border: single, trim: silver, decoration: star }
+epic: { border: double, trim: violet, decoration: crystal }
+legendary: { border: double, trim: gold, decoration: crown }
+hidden: { border: prism, trim: aurora, decoration: comet }

@@ -1,0 +1,52 @@
+- id: one-line
+  group: change
+  weight: 5
+  variants:
+    - '这次提交的增删清单，只有一行。'
+    - '把新增和删除加起来，这一笔刚好一行。'
+    - '一行也值得单独提交。你就有这么一笔。'
+
+- id: balanced-lines
+  group: change
+  weight: 6
+  min: 1
+  variants:
+    - '这次提交，两边的数字排得很齐。加了 {count} 行，也删了 {count} 行。'
+    - '一笔提交，新增和删除各 {count} 行，天平纹丝不动。'
+    - '这次净增零行，细看才发现加减各有 {count} 行。'
+
+- id: big-change
+  group: change
+  weight: 5
+  min: 1000
+  variants:
+    - '这一次提交，光是增删就有 {count} 行。'
+    - '一笔提交摊开来，新增和删除合计 {count} 行。'
+    - '给这次变更数了数行，增删一共 {count} 行。'
+
+- id: pure-delete
+  group: change
+  weight: 6
+  min: 10
+  variants:
+    - '这次提交里，减号独占了 {count} 行，加号没出场。'
+    - '一笔提交，删了 {count} 行，一行也没加。'
+    - '这次变更走的是减法路线，只删了 {count} 行。'
+
+- id: pure-add
+  group: change
+  weight: 5
+  min: 100
+  variants:
+    - '这次提交只见加号，一口气添了 {count} 行。'
+    - '一笔提交，新增 {count} 行，删除栏是个零。'
+    - '这次变更里，{count} 行全是新增。'
+
+- id: year-net-zero
+  group: balance
+  weight: 8
+  min: 1
+  variants:
+    - '这一年新增和删除各 {count} 行，正好打平。'
+    - '年度净增是零，背后各有 {count} 行的加与减。'
+    - '年终对账，加了 {count} 行，也恰好删了 {count} 行。'

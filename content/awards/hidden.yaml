@@ -1,0 +1,86 @@
+- id: secret-night-atlas
+  kind: hidden
+  name: 夜空测绘师
+  description: 至少 40 个凌晨留下过提交，凌晨提交占比达到四分之一。
+  quip: 坐标写在星光里。
+  clue: 夜色里有张地图。
+  rarity: hidden
+  gates:
+    - metric: nightDays
+      min: 40
+    - metric: nightRatio
+      min: 0.25
+- id: secret-dial
+  kind: hidden
+  name: 钟面旅人
+  description: 提交覆盖全部 24 个小时段，且活跃日达到 60 天。
+  quip: 每个刻度都有脚印。
+  clue: 绕钟盘走完一整圈。
+  rarity: hidden
+  gates:
+    - metric: distinctHours
+      min: 24
+    - metric: activeDays
+      min: 60
+- id: secret-constellation
+  kind: hidden
+  name: 群岛信使
+  description: 在至少 10 个仓库提交过，还曾在同一天走过 4 个仓库。
+  quip: 岛与岛之间，有我的航线。
+  clue: 同一天穿过多座小岛。
+  rarity: hidden
+  gates:
+    - metric: commitRepos
+      min: 10
+    - metric: maxDailyRepos
+      min: 4
+- id: secret-reader
+  kind: hidden
+  name: 行间译者
+  description: 参与审查至少 30 个 PR，并留下至少 80 条行评。
+  quip: 读到这一行，想说两句。
+  clue: 留意代码旁边的对话。
+  rarity: hidden
+  gates:
+    - metric: reviewedPulls
+      min: 30
+    - metric: comments
+      min: 80
+- id: secret-relay
+  kind: hidden
+  name: 双向摆渡人
+  description: 自己发起的 PR 至少 20 个已合并，也参与审查了至少 20 个 PR。
+  quip: 来回两岸，都有回音。
+  clue: 两岸都要留下足迹。
+  rarity: hidden
+  gates:
+    - metric: merged
+      min: 20
+    - metric: reviewedPulls
+      min: 20
+- id: secret-keeper
+  kind: hidden
+  name: 四季馆长
+  description: 十二个月都留下过提交，至少 30 条标题标记为文档类。
+  quip: 四季的索引已经写好。
+  clue: 书架旁的月历没有空页。
+  rarity: hidden
+  gates:
+    - metric: activeMonths
+      min: 12
+    - metric: docsCommits
+      min: 30
+- id: secret-craft
+  kind: hidden
+  name: 三棱镜
+  description: 修复、测试和重构类提交标题各达到 20 条。
+  quip: 三束光，照向同一行。
+  clue: 让三类标题各自成册。
+  rarity: hidden
+  gates:
+    - metric: fixCommits
+      min: 20
+    - metric: testCommits
+      min: 20
+    - metric: refactorCommits
+      min: 20

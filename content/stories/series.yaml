@@ -1,0 +1,61 @@
+- id: verified-revert
+  group: revert
+  weight: 8
+  variants:
+    - '这次回退，在标题里点名了原提交。'
+    - '顺着回退标题里的编号，找到了对应的那次提交。'
+    - '一笔提交，一笔回退。标题里的引用把两笔对上了。'
+
+- id: similar-titles
+  group: echo
+  weight: 6
+  min: 0.55
+  variants:
+    - '同一个仓库，连着两条标题，读起来似曾相识。'
+    - '这两条提交标题挨在一起，差一点就重了名。'
+    - '上一条标题的回声，落在了同仓的下一条里。'
+
+- id: duplicate-title
+  group: echo
+  weight: 7
+  variants:
+    - '同仓连着两次提交，标题一字不差。'
+    - '两次提交共用一句开场白，连着读像按了重播。'
+    - '这两条记录挨在一起，换了提交号，没换标题。'
+
+- id: quick-pair
+  group: tempo
+  weight: 5
+  min: 1
+  max: 5
+  affinity: sprinter
+  variants:
+    - '同仓这两次提交，前后只隔了 {minutes} 分钟。'
+    - '读到下一次提交，时钟才走了 {minutes} 分钟。'
+    - '这个仓库里，两次提交之间只夹着 {minutes} 分钟。'
+
+- id: fix-test
+  group: relay
+  weight: 6
+  affinity: tester
+  variants:
+    - '上一条标题说修复，下一条就轮到测试了。'
+    - '同仓两条提交挨着看，修复开场，测试接棒。'
+    - '这两条标题的出场顺序是先修复，后测试。'
+
+- id: feat-docs
+  group: relay
+  weight: 6
+  affinity: archivist
+  variants:
+    - '标题刚说到新功能，下一条就翻到了文档。'
+    - '同仓连着两条标题，新功能打头，文档紧随其后。'
+    - '这两次提交的标题，一条讲新功能，下一条讲文档。'
+
+- id: day-flip
+  group: tempo
+  weight: 7
+  variants:
+    - '同仓这两次提交，一小时内就跨了天。'
+    - '前后不超过一小时，同仓的两次提交却分属两天。'
+    - '同仓两次提交相隔最多一小时，零点在中间翻了页。'

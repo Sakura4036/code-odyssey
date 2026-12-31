@@ -10,7 +10,10 @@
   "scripts": {
     "start": "node --import tsx src/cli/index.ts",
     "test": "node --import tsx --test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:content": "node --import tsx scripts/build-content.ts",
+    "prepare": "node --import tsx scripts/build-content.ts",
+    "prestart": "node --import tsx scripts/build-content.ts"
   },
   "dependencies": {
     "esbuild": "^0.28.2",

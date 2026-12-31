@@ -12,10 +12,10 @@
 
 | 任务 | 任务前置 | 状态 | 实际观察与证据 |
 | --- | --- | --- | --- |
-| [T31 让文案和规则可以审阅与构建](01-task-content.md) | T26 | todo | 尚未执行 |
-| [T32 提取可追溯的程序员趣事](02-task-anecdotes.md) | T31 | todo | 尚未执行 |
-| [T33 计算人格、六维及解锁资格](03-task-persona.md) | T31 | todo | 尚未执行 |
-| [T34 校准内容并交付稳定报告模型](04-task-calibrate.md) | T32、T33 | todo | 尚未执行 |
+| [T31 让文案和规则可以审阅与构建](01-task-content.md) | T26 | done | 14ca335 + S3 工作区。docs/rules.md 与 content/*。npm run build:content、类型检查、build.test.ts 3/3。合法改写更新版本，非法配置带文件键名且旧产物未动。隔离 PATH 发现 prestart 依赖嵌套 npm，将钩子改为直接运行 Node 后 export.test.ts 3/3。 |
+| [T32 提取可追溯的程序员趣事](02-task-anecdotes.md) | T31 | done | stories.test.ts 5/5，51 条规则、25 个冲突组、153 条变体。22:04 收工后只计同仓 22:17 的有效提交，标题相似不推断回退，候补不重复。真实补采部分 36 个命中规则，6 条首选和 6 条候补。 |
+| [T33 计算人格、六维及解锁资格](03-task-persona.md) | T31 | done | build:content、typecheck 与 23 项定向测试通过。1000 次夜间提交修正通用人格后，暗夜守望者 97.49 分胜出，通用 40.67。真实补采样本首位从通用变为绿格园丁 89.20，28/36 枚成就，5 个隐藏候选。 |
+| [T34 校准内容并交付稳定报告模型](04-task-calibrate.md) | T32、T33 | doing | 整合共享模型并用可重建的多种样本复测。 |
 
 ## 组合验收
 

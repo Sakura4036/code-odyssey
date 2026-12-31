@@ -1,0 +1,152 @@
+- id: voyager
+  name: 星图旅人
+  description: 在默认分支留下了自己的坐标。
+  quip: 写下这一笔，星图就有了起点。
+  gates: [{ metric: commits, min: 1 }]
+  tiers:
+    epic: [{ metric: commits, min: 100 }]
+    legendary: [{ metric: commits, min: 500 }]
+- id: night-watch
+  name: 暗夜守望者
+  description: 一次次在零点到清晨五点前提交。
+  quip: 天还黑着，分支已经醒了。
+  gates: [{ metric: nightDays, min: 8 }, { metric: nightRatio, min: 0.3 }]
+  tiers:
+    epic: [{ metric: nightDays, min: 24 }]
+    legendary: [{ metric: nightDays, min: 60 }]
+- id: ranger
+  name: 全栈游侠
+  description: 在多个项目间穿梭，同一天也会切换仓库。
+  quip: 这一站刚提交，下一站就到了。
+  gates: [{ metric: commitRepos, min: 3 }, { metric: maxDailyRepos, min: 2 }, { metric: commits, min: 8 }]
+  tiers:
+    epic: [{ metric: commitRepos, min: 6 }, { metric: maxDailyRepos, min: 3 }]
+    legendary: [{ metric: commitRepos, min: 12 }, { metric: maxDailyRepos, min: 5 }]
+- id: gatekeeper
+  name: 合并守门人
+  description: 在别人的 PR 里留下了审查或行评。
+  quip: 提交之外，另一双眼睛也算贡献。
+  gates: [{ metric: reviewedPulls, min: 1 }]
+  tiers:
+    epic: [{ metric: reviewedPulls, min: 20 }]
+    legendary: [{ metric: reviewedPulls, min: 80 }]
+- id: messenger
+  name: 提案信使
+  description: 把自己的改动整理成 PR。
+  quip: 请查收，一份改动等你过目。
+  gates: [{ metric: pulls, min: 1 }]
+  tiers:
+    epic: [{ metric: pulls, min: 20 }]
+    legendary: [{ metric: pulls, min: 80 }]
+- id: annotator
+  name: 行间批注家
+  description: 在代码行旁写下了多条评论。
+  quip: 小小的行号，装得下长长的讨论。
+  gates: [{ metric: comments, min: 12 }, { metric: reviewedPulls, min: 3 }]
+  tiers:
+    epic: [{ metric: comments, min: 40 }]
+    legendary: [{ metric: comments, min: 160 }]
+- id: captain
+  name: 并流船长
+  description: 多份亲手发起的 PR 已经合并。
+  quip: 支流入海，改动归队。
+  gates: [{ metric: merged, min: 6 }]
+  tiers:
+    epic: [{ metric: merged, min: 30 }]
+    legendary: [{ metric: merged, min: 100 }]
+- id: archivist
+  name: 文档典藏师
+  description: 常在提交标题里标明文档更新。
+  quip: 给下一位路过的人留张地图。
+  gates: [{ metric: docsCommits, min: 6 }]
+  tiers:
+    epic: [{ metric: docsCommits, min: 25 }]
+    legendary: [{ metric: docsCommits, min: 80 }]
+- id: builder
+  name: 功能筑造师
+  description: 多次用提交标题宣告新功能。
+  quip: 图纸上又多了一间新房。
+  gates: [{ metric: featCommits, min: 8 }]
+  tiers:
+    epic: [{ metric: featCommits, min: 40 }]
+    legendary: [{ metric: featCommits, min: 140 }]
+- id: healer
+  name: 故障修补匠
+  description: 修复是提交标题里的常客。
+  quip: 螺丝刀常备，补丁随行。
+  gates: [{ metric: fixCommits, min: 8 }]
+  tiers:
+    epic: [{ metric: fixCommits, min: 40 }]
+    legendary: [{ metric: fixCommits, min: 140 }]
+- id: refiner
+  name: 重构雕刻师
+  description: 多次在提交标题里标记重构。
+  quip: 这一刀，雕的是代码的形状。
+  gates: [{ metric: refactorCommits, min: 6 }]
+  tiers:
+    epic: [{ metric: refactorCommits, min: 25 }]
+    legendary: [{ metric: refactorCommits, min: 80 }]
+- id: tester
+  name: 测试巡检员
+  description: 一次次为测试留下专门的提交标题。
+  quip: 先跑一遍，再走下一步。
+  gates: [{ metric: testCommits, min: 6 }]
+  tiers:
+    epic: [{ metric: testCommits, min: 25 }]
+    legendary: [{ metric: testCommits, min: 80 }]
+- id: sunrise
+  name: 晨光领航员
+  description: 多次在早上五点到九点前提交。
+  quip: 早安，今天也有新的一行。
+  gates: [{ metric: morningDays, min: 8 }]
+  tiers:
+    epic: [{ metric: morningDays, min: 24 }]
+    legendary: [{ metric: morningDays, min: 60 }]
+- id: weekend
+  name: 周末漫游者
+  description: 好几个周末都留下了提交记录。
+  quip: 日历翻到周末，也会有新的坐标。
+  gates: [{ metric: weekendDays, min: 8 }]
+  tiers:
+    epic: [{ metric: weekendDays, min: 20 }]
+    legendary: [{ metric: weekendDays, min: 45 }]
+- id: marathon
+  name: 长跑接力手
+  description: 至少连续一周每天都有提交。
+  quip: 把昨天的接力棒交给今天。
+  gates: [{ metric: streak, min: 7 }]
+  tiers:
+    epic: [{ metric: streak, min: 21 }]
+    legendary: [{ metric: streak, min: 60 }]
+- id: scholar
+  name: 深井学者
+  description: 大部分提交都汇入了同一个仓库组。
+  quip: 一处坐标，也可以挖得很深。
+  gates: [{ metric: focusRatio, min: 0.85 }, { metric: commits, min: 30 }]
+  tiers:
+    epic: [{ metric: commits, min: 150 }, { metric: focusRatio, min: 0.9 }]
+    legendary: [{ metric: commits, min: 500 }, { metric: focusRatio, min: 0.95 }]
+- id: sprinter
+  name: 短跑闪电
+  description: 一天之内留下过密集的提交。
+  quip: 今天这一格，亮得格外醒目。
+  gates: [{ metric: peakDayCommits, min: 12 }]
+  tiers:
+    epic: [{ metric: peakDayCommits, min: 30 }]
+    legendary: [{ metric: peakDayCommits, min: 70 }]
+- id: navigator
+  name: 四季航海家
+  description: 提交足迹跨越了多个自然月。
+  quip: 风向变了，航海日志还在更新。
+  gates: [{ metric: activeMonths, min: 8 }]
+  tiers:
+    epic: [{ metric: activeMonths, min: 10 }, { metric: activeDays, min: 40 }]
+    legendary: [{ metric: activeMonths, min: 12 }, { metric: activeDays, min: 120 }]
+- id: polyglot
+  name: 多语译码师
+  description: 提交涉及多种已知仓库主语言。
+  quip: 不同的语言，在同一张地图上相遇。
+  gates: [{ metric: languages, min: 3 }]
+  tiers:
+    epic: [{ metric: languages, min: 5 }]
+    legendary: [{ metric: languages, min: 8 }]

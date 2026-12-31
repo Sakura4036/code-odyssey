@@ -1,0 +1,84 @@
+- id: title-fix
+  group: title-count
+  weight: 4
+  min: 3
+  affinity: healer
+  variants:
+    - '翻翻提交标题，修修补补的有 {count} 条。'
+    - '有 {count} 条标题把修复写进了日程。'
+    - '提交记录里的修复篇，攒了 {count} 条标题。'
+
+- id: title-feat
+  group: title-count
+  weight: 4
+  min: 3
+  affinity: builder
+  variants:
+    - '把新功能相关的标题单拎出来，能排成 {count} 行。'
+    - '新功能在你的提交标题里登场了 {count} 次。'
+    - '有 {count} 条提交标题讲的是添功能。'
+
+- id: title-docs
+  group: title-count
+  weight: 4
+  min: 3
+  affinity: archivist
+  variants:
+    - '文档也有戏份，占了 {count} 条提交标题。'
+    - '有 {count} 条提交，光看标题就知道和文档有关。'
+    - '翻到文档这一章，目录里有 {count} 条提交。'
+
+- id: title-test
+  group: title-count
+  weight: 4
+  min: 3
+  affinity: tester
+  variants:
+    - '测试出镜了，足足 {count} 条提交标题。'
+    - '把测试相关的标题收在一起，正好 {count} 条。'
+    - '提交标题里，测试有 {count} 次点名记录。'
+
+- id: title-refactor
+  group: title-count
+  weight: 4
+  min: 3
+  affinity: refiner
+  variants:
+    - '重构这件事，你在提交标题里提了 {count} 次。'
+    - '提交日志里的重构篇，有 {count} 条标题。'
+    - '有 {count} 条提交把重构写在了第一行。'
+
+- id: title-perf
+  group: title-count
+  weight: 4
+  min: 3
+  variants:
+    - '有 {count} 条提交标题聊到了性能。'
+    - '给性能单开一栏，能收进 {count} 条提交标题。'
+    - '性能话题在提交标题里露了 {count} 次面。'
+
+- id: title-build
+  group: title-count
+  weight: 4
+  min: 3
+  variants:
+    - '构建、依赖和持续集成这一栏，收了 {count} 条提交标题。'
+    - '有 {count} 条提交标题，讲的是构建、依赖或持续集成。'
+    - '把构建、依赖和 CI 相关的标题放一起，有 {count} 条。'
+
+- id: title-style
+  group: title-count
+  weight: 4
+  min: 3
+  variants:
+    - '代码风格这一栏，排着 {count} 条提交标题。'
+    - '从提交标题里，认出了 {count} 条风格相关的记录。'
+    - '按标题归类，代码风格这一组有 {count} 次提交。'
+
+- id: title-revert
+  group: revert
+  weight: 3
+  variants:
+    - '标题提到了回退，这份记录里还没对上原提交。'
+    - '这条标题里有回退的线索，原提交还有待核对。'
+    - '日志里读到了回退的字眼，先给这条标题夹个书签。'

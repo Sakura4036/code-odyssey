@@ -1,0 +1,58 @@
+- id: pr-count
+  group: pulls
+  weight: 4
+  min: 3
+  affinity: messenger
+  variants:
+    - '你发起了 {count} 个 PR，封封都有编号。'
+    - '这一年，你的 PR 发件箱里有 {count} 封信。'
+    - '按发起时间翻记录，这一年你开了 {count} 个 PR。'
+
+- id: merged-count
+  group: pulls
+  weight: 5
+  min: 3
+  affinity: captain
+  variants:
+    - '这一年你发起的 PR 里，已有 {count} 个合并。'
+    - '回看这一年发出的 PR，{count} 个盖上了合并章。'
+    - '你当年开出的 PR，已有 {count} 个标记为已合并。'
+
+- id: reviewed-count
+  group: review
+  weight: 5
+  min: 3
+  affinity: gatekeeper
+  variants:
+    - '你参与审查了别人发起的 {count} 个 PR。'
+    - '在 {count} 个别人的 PR 里，都能找到你的审查记录。'
+    - '同一个 PR 只数一回，你也参与了 {count} 个 PR 的审查。'
+
+- id: line-comments
+  group: discussion
+  weight: 5
+  min: 3
+  affinity: annotator
+  variants:
+    - '你在别人的 PR 里，写下了 {count} 条行内评论。'
+    - '把代码旁的批注收起来，你写了 {count} 条行评。'
+    - '贴着代码行读，能找到你的 {count} 条评论。'
+
+- id: review-return
+  group: review
+  weight: 6
+  min: 2
+  affinity: gatekeeper
+  variants:
+    - '同一个 PR，你留下了 {count} 次正式审查记录。'
+    - '翻开这个 PR 的审查历史，你正式审查了 {count} 次。'
+    - '这个 PR 的正式审查名单里，你出现了 {count} 次。'
+
+- id: only-collab
+  group: reach
+  weight: 5
+  min: 1
+  variants:
+    - '有 {count} 个仓库，你的足迹全在 PR 协作里。'
+    - '把协作也算进来，贡献地图多亮了 {count} 个仓库。'
+    - '只看提交记录，会漏掉你参与协作的 {count} 个仓库。'

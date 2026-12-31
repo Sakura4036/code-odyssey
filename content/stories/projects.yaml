@@ -1,0 +1,56 @@
+- id: many-repos
+  group: reach
+  weight: 4
+  min: 4
+  affinity: ranger
+  variants:
+    - '把提交和协作都算上，你在 {count} 个仓库留下了足迹。'
+    - '你的年度贡献地图上，标着 {count} 个仓库。'
+    - '沿着贡献记录走一圈，会经过 {count} 个仓库。'
+
+- id: many-languages
+  group: languages
+  weight: 5
+  min: 3
+  affinity: polyglot
+  variants:
+    - '按仓库主语言看，你的提交连起了 {count} 种语言。'
+    - '给提交按仓库主语言贴标签，认出了 {count} 种。'
+    - '顺着提交找回仓库，能确认 {count} 种主语言。'
+
+- id: two-platforms
+  group: platforms
+  weight: 4
+  variants:
+    - 'GitHub 和 Gitee 两边，都有你的贡献记录。'
+    - '翻开 GitHub，再翻开 Gitee，两边都能找到你的足迹。'
+    - '这一年的贡献地图上，GitHub 和 Gitee 都亮了。'
+
+- id: project-day
+  group: peak
+  weight: 6
+  min: 3
+  affinity: ranger
+  variants:
+    - '{date}，你的提交出现在 {count} 个仓库里。'
+    - '只看 {date} 一天，就能在 {count} 个仓库找到你的提交。'
+    - '把 {date} 的提交按仓库归档，能分出 {count} 组。'
+
+- id: mirror-count
+  group: shared
+  weight: 5
+  min: 1
+  variants:
+    - '有 {count} 次提交出现在不止一个仓库，全年各算一次。'
+    - '{count} 次提交有多个仓库来源，按提交号只记一份。'
+    - '在不同仓库里相遇的同一笔提交，有 {count} 笔。'
+
+- id: project-anchor
+  group: focus
+  weight: 4
+  min: 10
+  affinity: scholar
+  variants:
+    - '{repo} 收到了你的 {count} 次提交。'
+    - '翻到 {repo} 这一页，能数出 {count} 次提交。'
+    - '给 {repo} 单开一本日志，能记下你 {count} 次提交。'

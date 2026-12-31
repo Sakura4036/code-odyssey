@@ -1,0 +1,11 @@
+- id: gardener
+  name: 绿格园丁
+  quip: 每天种下一格绿。
+  description: 日历上的绿格，一天一天种出来。
+  gates:
+    - { metric: activeDays, min: 12 }
+  tiers:
+    epic:
+      - { metric: activeDays, min: 90 }
+    legendary:
+      - { metric: activeDays, min: 180 }

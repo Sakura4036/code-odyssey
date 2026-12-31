@@ -1,0 +1,9 @@
+- id: after-hours
+  group: last-commit
+  weight: 8
+  min: 1
+  tone: 轻松
+  variants:
+    - 说完收工，又提交了 {count} 次。
+    - 收工写进了标题，后面还跟着 {count} 次提交。
+    - 那天的「收工」后面，还有 {count} 次提交。
