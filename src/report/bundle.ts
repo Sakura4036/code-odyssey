@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { embeddedFont } from './font.js'
 import { type Report, serializeForScript } from './model.js'
 
 async function styles() {
@@ -11,7 +12,7 @@ async function styles() {
 }
 
 export async function renderHtml(report: Report) {
-  const [css, result] = await Promise.all([styles(), build({
+  const [font, css, result] = await Promise.all([embeddedFont(), styles(), build({
     entryPoints: [fileURLToPath(new URL('../web/entry.ts', import.meta.url))],
     platform: 'browser', target: 'es2022', bundle: true, write: false, minify: true,
     legalComments: 'none', supported: { 'inline-script': false },
@@ -26,7 +27,8 @@ export async function renderHtml(report: Report) {
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; script-src 'sha256-${hash}'">
 <title>${Number(report.facts.year)} · 代码奇旅 · Code Odyssey</title>
-<style>${css}</style>
+<style>${font}
+${css}</style>
 </head>
 <body>
 <div id="app"></div>

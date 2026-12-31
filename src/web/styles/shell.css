@@ -3,8 +3,8 @@
   --milk: #fff3d6;
   --gold: #ffd184;
   --ink: #110f2b;
-  --mono: Menlo, Consolas, "Liberation Mono", monospace;
-  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: Menlo, Consolas, "Liberation Mono", "Fusion Pixel 12px Proportional SC", monospace;
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, "Fusion Pixel 12px Proportional SC", sans-serif;
   color: var(--milk);
   background: var(--ink);
 }
@@ -46,7 +46,7 @@ button:disabled { cursor: default }
 .masthead button, .journey-footer button { pointer-events: auto }
 .brand, #menu { display: flex; align-items: center; gap: 12px }
 .brand { font: 800 clamp(13px, 1.08vw, 19px)/1 var(--mono); letter-spacing: .07em }
-.brand span { border-left: 1px solid #fff5; padding-left: 12px; font: 600 .83em/1.3 system-ui }
+.brand span { border-left: 1px solid #fff5; padding-left: 12px; font: 600 .83em/1.3 system-ui, "Fusion Pixel 12px Proportional SC" }
 .brand-cat { width: 28px; height: 22px; background: var(--milk); position: relative;
   clip-path: polygon(0 0,18% 0,18% 18%,28% 18%,28% 34%,72% 34%,72% 18%,82% 18%,82% 0,100% 0,100% 86%,86% 86%,86% 100%,14% 100%,14% 86%,0 86%) }
 .brand-cat::before { content: ''; position: absolute; left: 22%; top: 51%; width: 3px; height: 6px; background: #251637; box-shadow: 13px 0 #251637 }
@@ -70,7 +70,7 @@ button:disabled { cursor: default }
 @keyframes chapter-rise { from { opacity: 0; transform: translateY(var(--entry-offset)) } }
 .kicker {
   display: flex; align-items: center; gap: 13px;
-  font: 650 clamp(12px,1.05vw,18px)/1.55 system-ui; letter-spacing: .13em;
+  font: 650 clamp(12px,1.05vw,18px)/1.55 system-ui, "Fusion Pixel 12px Proportional SC"; letter-spacing: .13em;
   color: var(--gold); margin-bottom: 2.2svh;
 }
 .kicker::before { content: ''; width: 25px; height: 2px; background: currentColor }
