@@ -45,6 +45,15 @@ else if (path === 'graphql') {
   output([{actor: {id: 1}, type: 'PushEvent', created_at: '2025-03-16T12:00:00Z', repo: repo('team/recent')}])
 } else if (path.startsWith('/repos/')) {
   const fullName = path.slice(7)
+  if (fullName === 'team/active' && ['forbidden', 'fork-denied', 'auth', 'fork-auth', 'intercept'].includes(ROUND)) {
+    console.error(ROUND.endsWith('auth') ? 'HTTP 401' : ROUND === 'intercept' ? 'HTTP 403 由于您的访问存在安全风险，已经被拦截' : 'HTTP 403')
+    process.exit(1)
+  }
+  if (fullName === 'team/active' && ROUND.endsWith('-retry') && !require('node:fs').existsSync(HOME + '/retried')) {
+    require('node:fs').writeFileSync(HOME + '/retried', '1')
+    console.error('HTTP 404')
+    process.exit(1)
+  }
   if (!names.includes(fullName) || ROUND === 'hidden' && fullName === 'lab/archive') {
     console.error('HTTP 404')
     process.exit(1)
@@ -196,4 +205,58 @@ test('explicit exclusion preempts verification for explicit, manual and hidden p
   const hidden = run(['done', 'y'], ['--exclude', 'lab/archive'], 'hidden')
   assert.equal(hidden.status, 0, hidden.output)
   assert.doesNotMatch(calls().slice(offset), /\/repos\/lab\/archive/)
+})
+
+test('isolated explicit verification failures offer retry, skip or cancel without keeping unverifiable rows', posix, t => {
+  const { run, calls } = fixture(t)
+  const args = ['--repo', 'team/active', '--repo', 'lab/archive']
+  for (const [first, round] of [['team/active', 'forbidden'], ['team/missing', 'first']]) {
+    const skipped = run(['k', 's', 'done', 'y'], ['--repo', first, ...args.slice(2)], round)
+    assert.deepEqual(skipped.selected, ['github:lab/archive'], skipped.output)
+    assert.match(skipped.output, /重试.*跳过.*取消/)
+    assert.doesNotMatch(skipped.output, /keep|保留有效数据/)
+  }
+  const retried = run(['retry', 'done', 'y'], args, 'explicit-retry')
+  assert.deepEqual(retried.selected, ['github:lab/archive', 'github:team/active'], retried.output)
+  const before = calls().length
+  assert.equal(run(['q'], args, 'forbidden').status, 130)
+  assert.doesNotMatch(calls().slice(before), /\/repos\/lab\/archive/)
+})
+
+test('skipping a fork requires reconfirmation, restores its prior selection and permits retry', posix, t => {
+  const { run } = fixture(t)
+  const prior = run(['all', 'done', 'y'])
+  const skipped = run(['done', 'y', 'skip', 'done', 'y'], [], 'fork-denied')
+  assert.deepEqual(skipped.selected, ['github:lab/review', 'github:team/recent'], skipped.output)
+  assert.equal(skipped.output.match(/输入 y 确认/g)?.length, 2)
+  assert.deepEqual(run(['done', 'y']).selected, prior.selected)
+  const retried = run(['done', 'y', 'r'], [], 'fork-retry')
+  assert.deepEqual(retried.selected, prior.selected, retried.output)
+  assert.match(retried.output, /PARENT team\/active 42/)
+  const changed = run(['done', 'y', 's', 'q'], [], 'fork-changed')
+  assert.equal(changed.status, 130)
+  assert.deepEqual(run(['done', 'y']).selected, prior.selected)
+})
+
+test('platform-wide verification errors stop further requests on the affected platform', posix, t => {
+  const { run, calls } = fixture(t)
+  const args = ['--repo', 'team/active', '--repo', 'lab/archive']
+  for (const [platform, round] of [['github', 'auth'], ['gitee', 'intercept']]) {
+    const failed = run(['s', 'done', 'y'], args, round, 1, 2025, platform)
+    assert.notEqual(failed.status, 0)
+    assert.match(failed.output, /仓库选择已停止/)
+    assert.doesNotMatch(failed.output, /跳过整仓/)
+    assert.doesNotMatch(calls(), /\/repos\/lab\/archive/)
+  }
+  const prior = run(['all', 'done', 'y'])
+  const offset = calls().length
+  const fork = run(['done', 'y', 's'], [], 'fork-auth')
+  assert.notEqual(fork.status, 0)
+  assert.match(fork.output, /仓库选择已停止/)
+  assert.doesNotMatch(calls().slice(offset), /\/repos\/team\/recent/)
+  assert.deepEqual(run(['done', 'y']).selected, prior.selected)
+  const dual = run(['done', 'y'], ['--repo', 'gitee:team/recent', '--repo', 'gitee:team/active',
+    '--repo', 'gitee:lab/archive', '--repo', 'github:lab/archive'], 'intercept', 1, 2025, 'github,gitee')
+  assert.deepEqual(dual.selected, ['github:lab/archive'], dual.output)
+  assert.doesNotMatch(calls(), /gitee \/repos\/lab\/archive/)
 })

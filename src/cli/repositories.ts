@@ -45,23 +45,45 @@ export async function selectRepositories(session: Session, prompt: Prompt, reque
     for (const [id, row] of rows) if (row.repo.platform === platform) rows.delete(id)
   }
 
-  async function verify(platform: string, fullName: string) {
+  async function verify(platform: string, fullName: string, check: { restore?: boolean, forkId?: string } = {}) {
     const account = session.accounts.find(a => a.platform === platform)
     if (!account) throw new CliError('scope', '请指定已选平台。')
     if (stopped.has(account.platform)) return
-    try {
-      return await verifyRepository(account, fullName, prompt.signal, request)
-    } catch (error) {
-      stop(account.platform, error)
+    const name = `${platform}:${fullName}`
+    while (true) {
+      try {
+        const repo = await verifyRepository(account, fullName, prompt.signal, request)
+        if (!check.forkId || check.forkId === repo.id) return repo
+        prompt.write(`${name} 仓库身份已变更，无法沿用已确认的范围。`)
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code === 'cancelled') throw error
+        if (error.stopsPlatform) return stop(account.platform, error)
+        if (check.restore && (error.code === 'not-found' || error.code === 'forbidden')) {
+          prompt.write(`${name} 暂不可见，保留上次选择，本轮跳过。`)
+          return
+        }
+        prompt.write(`${name} 验证失败。${error.message}`)
+      }
+      while (true) {
+        const answer = (await prompt.ask('[r] 重试 · [s] 跳过整仓 · [q] 取消：')).toLowerCase()
+        if (['q', 'quit', 'exit'].includes(answer)) throw new CliError('cancelled', '已取消。')
+        if (answer === 'r' || answer === 'retry') break
+        if (answer === 's' || answer === 'skip') {
+          rows.delete(name.toLowerCase())
+          prompt.write(`${name} 仅本轮跳过。`)
+          return
+        }
+        prompt.write('请从当前可用的操作中选择。')
+      }
     }
   }
 
-  async function add(name: string, expectedId?: string) {
+  async function add(name: string, prior?: RepositoryChoice) {
     if (blocked.has(name.toLowerCase())) return
     const [platform, fullName] = name.split(':')
-    const repo = rows.get(name.toLowerCase())?.repo ?? await verify(platform, fullName)
+    const repo = rows.get(name.toLowerCase())?.repo ?? await verify(platform, fullName, { restore: !!prior })
     if (!repo) return
-    if (expectedId && repo.id !== expectedId) {
+    if (prior?.id && repo.id !== prior.id) {
       prompt.write(`${name} 仓库身份已变更，不沿用上次选择。`)
       return
     }
@@ -100,12 +122,7 @@ export async function selectRepositories(session: Session, prompt: Prompt, reque
       if (item.state !== 'selected' || item.id && visible.has(item.id)) continue
       const id = `${platform}:${item.fullName}`
       if (rows.has(id.toLowerCase())) continue
-      try {
-        await add(id, item.id)
-      } catch (error) {
-        if (!(error instanceof ApiError) || !['not-found', 'forbidden'].includes(error.code)) throw error
-        prompt.write(`${id} 暂不可见，保留上次选择，本轮跳过。`)
-      }
+      await add(id, item)
     }
   }
   for (const name of session.repos) await add(name)
@@ -154,13 +171,10 @@ export async function selectRepositories(session: Session, prompt: Prompt, reque
       if (!/^(y|yes)$/i.test(confirm)) continue
       for (const [index, repo] of chosen.entries()) {
         if (!repo.fork || repo.parentId) continue
-        const verified = await verify(repo.platform, repo.fullName)
+        const verified = await verify(repo.platform, repo.fullName, { forkId: repo.id })
         if (!verified) {
           list()
           continue selection
-        }
-        if (verified.id !== repo.id) {
-          throw new CliError('scope', `${key(repo)} 仓库身份已变更，请重新选择。`)
         }
         chosen[index] = verified
       }
