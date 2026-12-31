@@ -44,7 +44,13 @@ export function mountJourney(app: HTMLElement, report: Report, chapters: Chapter
   menu.id = 'menu'
   menu.setAttribute('aria-haspopup', 'dialog')
   const brand = el('div', 'brand', el('i', 'brand-cat'), 'CODE ODYSSEY', el('span', '', '年度代码报告'))
-  const header = el('header', 'masthead', brand, menu)
+  const project = el('a', 'project-link')
+  project.href = 'https://github.com/Sakura4036/code-odyssey'
+  project.target = '_blank'
+  project.rel = 'noopener noreferrer'
+  project.title = '在 GitHub 查看代码奇旅项目（新标签页）'
+  project.setAttribute('aria-label', project.title)
+  const header = el('header', 'masthead', brand, project, menu)
   const counter = el('div', 'chapter-count')
   const trail = el('nav', 'journey-trail')
   trail.setAttribute('aria-label', '章节进度')

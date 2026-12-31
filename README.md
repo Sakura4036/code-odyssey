@@ -78,4 +78,4 @@ npm test -- tests/integration/examples.test.ts tests/browser/examples.test.ts
 
 [使用指南](docs/usage.md) · [开发指南](AGENTS.md) · [产品规格](docs/spec.md) · [内容规则](docs/rules.md) · [采集验证](docs/verification/collection.md) · [界面验证](docs/verification/web.md)
 
-[Apache-2.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+项目作者 [@Sakura4036](https://github.com/Sakura4036) · [Apache-2.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

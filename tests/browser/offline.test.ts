@@ -15,6 +15,19 @@ test('commit links only accept canonical platform HTTPS destinations', () => {
   }
 })
 
+test('窄屏页眉只在点击后打开项目仓库', async t => {
+  const { page, context, requests } = await offline(t, 'full', { viewport: { width: 320, height: 640 } })
+  const project = page.getByRole('link', { name: /GitHub 查看代码奇旅项目/ })
+  const url = 'https://github.com/Sakura4036/code-odyssey'
+  await context.route(url, route => route.fulfill({ contentType: 'text/html', body: '' }))
+  assert.deepEqual(requests, [])
+  const [tab] = await Promise.all([context.waitForEvent('page'), project.click()])
+  await tab.waitForURL(url)
+  assert.equal(await tab.evaluate(() => window.opener), null)
+  assert.equal(await tab.evaluate(() => document.referrer), '')
+  assert.deepEqual(requests, [url])
+})
+
 for (const name of ['full', 'sparse', 'collab'] as const) {
   test('local report without network or workers · ' + name, async t => {
     const report = sample(name)

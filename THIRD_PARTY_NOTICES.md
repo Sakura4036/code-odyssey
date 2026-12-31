@@ -2,6 +2,10 @@
 
 项目采用 [Apache License 2.0](LICENSE)。第三方组件保留各自的许可和版权声明。表中的 npm 版本取自 [package-lock.json](package-lock.json)。
 
+## GitHub 项目链接
+
+[页眉图标](src/web/styles/project.css)使用 [Octicons mark-github-16](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)，MIT 许可与版权声明随样式嵌入 HTML。
+
 ## 离线报告内嵌的字体
 
 | 字体 | 来源与锁定版本 | 字重与文件 | 许可 |
