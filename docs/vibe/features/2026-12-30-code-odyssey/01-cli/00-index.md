@@ -12,8 +12,8 @@
 
 | 任务 | 任务前置 | 状态 | 实际观察与证据 |
 | --- | --- | --- | --- |
-| [T11 启动 CLI 并查看帮助](01-task-entry.md) | 无 | todo | 尚未执行 |
-| [T12 选中当前账号、平台与年份](02-task-accounts.md) | T11 | todo | 尚未执行 |
+| [T11 启动 CLI 并查看帮助](01-task-entry.md) | 无 | done | c16c78b + S1 入口改动。含空格干净副本 npm install、帮助和版本 0.1.0 正常，npm test -- tests/cli/entry.test.ts 6/6。git check-ignore 验证默认文件和序号，测试与示例可跟踪。 |
+| [T12 选中当前账号、平台与年份](02-task-accounts.md) | T11 | doing | 进程隔离、登录向导及平台能力核对中 |
 | [T13 发现、补选与复用仓库](03-task-scope.md) | T12 | todo | 尚未执行 |
 
 ## 组合验收
