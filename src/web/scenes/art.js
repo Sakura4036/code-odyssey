@@ -37,7 +37,7 @@ function sheet(w, h, fn) {
   if (fn) fn(c, brush(c))
   return a
 }
-function brush(c) {
+export function brush(c) {
   const b = (x, y, w, h, k) => {
     c.fillStyle = k
     c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))

@@ -80,3 +80,14 @@
 @media (max-width: 800px) {
   #constellation button:not(:focus-visible) span { display: none }
 }
+@media (min-width: 801px) {
+  #app[data-scene="4"] .scene-shade {
+    background: linear-gradient(90deg, #0a0925de, #140e2cbf 38%, transparent 71%),
+      linear-gradient(0deg, #08091ff0, transparent 20%, transparent 83%, #08091f80);
+  }
+}
+@media (max-width: 800px) {
+  #app[data-scene="4"] .scene-shade {
+    background: linear-gradient(#0a0d29b0, #140d36a8 53%, #190d3090 61%, transparent 74%, transparent 84%, #080b24e0);
+  }
+}

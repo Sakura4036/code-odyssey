@@ -1,3 +1,4 @@
+import { representativeMedals } from './album.js'
 import type { Report } from '../../report/model.js'
 import { button, el } from '../dom.js'
 import type { Chapter } from '../navigation.js'
@@ -5,16 +6,6 @@ import { radar } from './radar.js'
 import { availableTitles, getUnlocks } from './unlock.js'
 
 const qualities = { rare: '稀有', epic: '史诗', legendary: '传说', hidden: '隐藏' }
-
-function representativeMedals(report: Report): HTMLElement {
-  const medals = el('div')
-  medals.id = 'medals'
-  for (const item of report.representative.slice(0, 3)) {
-    medals.append(el('div', 'summit-medal', el('i', '', '✦'),
-      el('div', '', el('b', '', item.name), el('small', '', item.description))))
-  }
-  return medals
-}
 
 export const summit: Chapter = {
   id: 'summit', label: '年度人格', scene: 4,
@@ -101,7 +92,7 @@ export const summit: Chapter = {
     document.addEventListener('odyssey:open-chest', reveal, { signal: navigation.signal })
     updateCollection()
     select(state.selected)
-    const root = el('article', '', identity, el('div', 'hero-analysis', radar(report), representativeMedals(report)),
+    const root = el('article', '', identity, el('div', 'hero-analysis', radar(report), representativeMedals(report, () => navigation.go('dawn'))),
       el('div', 'hero-actions', magic, home), sky, dialog)
     root.id = 'hero'
     return root
