@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -16,17 +16,25 @@ function fixture(t: TestContext) {
     copyFileSync(new URL('./fixtures/platform.cjs', import.meta.url), file)
     chmodSync(file, 0o700)
   }
-  const output = join(home, 'annual reports')
+  const output = join(home, '年度 reports & $(echo hello) #1')
+  const opened = join(home, 'opened')
+  const launcher = join(home, process.platform === 'darwin' ? 'open' : 'xdg-open')
+  writeFileSync(launcher, `#!${process.execPath}
+    require('node:fs').writeFileSync(process.env.HOME + '/opened', JSON.stringify(process.argv.slice(2)))
+    process.exitCode = Number(process.env.OPEN_STATUS)
+  `, { mode: 0o700 })
   return {
+    opened,
+    html: (suffix = '') => join(output, 'code-odyssey-2026' + suffix + '.html'),
     file: (suffix = '') => join(output, 'code-odyssey-2026' + suffix + '.json'),
     calls: () => readFileSync(join(home, 'requests'), 'utf8').trim().split('\n').sort(),
-    run(scenario = 'baseline', input = 'done\ny\n', dual = 'github,gitee') {
+    run(scenario = 'baseline', input = 'done\ny\n', dual = 'github,gitee', flags = ['--export-json', '--no-open'], openStatus = 0) {
       const platforms = scenario === 'baseline' ? dual : 'gitee'
       const result = spawnSync(process.execPath, [process.env.npm_execpath!, 'start', '--',
-        '--year', '2026', '--platform', platforms, '--export-json', '--no-open',
+        '--year', '2026', '--platform', platforms, ...flags,
         '--timezone', 'Asia/Shanghai', '--output', output], {
         encoding: 'utf8', input, timeout: 20000,
-        env: { ...process.env, HOME: home, PATH: home, SCENARIO: scenario, npm_config_script_shell: '/bin/sh' },
+        env: { ...process.env, HOME: home, PATH: home, SCENARIO: scenario, OPEN_STATUS: String(openStatus), npm_config_script_shell: '/bin/sh' },
       })
       assert.ifError(result.error)
       const text = result.stdout + result.stderr
@@ -37,11 +45,18 @@ function fixture(t: TestContext) {
 }
 
 test('npm start replays §3.3 and exports only display fields without replacing earlier reports', posix, t => {
-  const { run, file, calls } = fixture(t)
+  const { run, file, calls, html, opened } = fixture(t)
   const first = run()
   assert.equal(first.status, 0, first.text)
   assert.ok(first.text.includes(file()), first.text)
+  const original = readFileSync(html(), 'utf8')
+  assert.match(original, /<!doctype html>/i)
+  assert.doesNotMatch(original, /PRIVATE_/)
+  assert.equal(existsSync(opened), false)
   const raw = readFileSync(file(), 'utf8')
+  const embedded = original.match(/<script type="application\/json" id="report-data">([^<]+)<\/script>/)
+  assert.ok(embedded)
+  assert.deepEqual(JSON.parse(embedded[1]), JSON.parse(raw))
   const { nickname, version, facts } = JSON.parse(raw)
   assert.equal(nickname, 'fable')
   assert.match(version, /^\d+\.\d+\.\d+/)
@@ -57,6 +72,9 @@ test('npm start replays §3.3 and exports only display fields without replacing 
     assert.ok(next.text.includes(file(suffix)), next.text)
     assert.deepEqual(JSON.parse(readFileSync(file(suffix), 'utf8')).facts, facts)
     assert.equal(readFileSync(file(), 'utf8'), raw)
+    assert.equal(readFileSync(html(), 'utf8'), original)
+    assert.ok(existsSync(html(suffix)))
+    assert.equal(existsSync(opened), false)
     assert.deepEqual(calls(), ['gitee details', 'github details'])
   }
 })
@@ -80,12 +98,32 @@ test('pure collaboration works without commits and unavailable reviews stay abse
 })
 
 test('no activity and cancellation at recovery both leave output untouched', posix, t => {
-  const { run, file } = fixture(t)
+  const { run, file, html } = fixture(t)
   const empty = run('empty')
   assert.notEqual(empty.status, 0)
   assert.match(empty.text, /调整年份、账号或仓库/)
   assert.equal(existsSync(file()), false)
+  assert.equal(existsSync(html()), false)
   const cancelled = run('partial', 'done\ny\nexit\n')
   assert.equal(cancelled.status, 130, cancelled.text)
   assert.equal(existsSync(file()), false)
+  assert.equal(existsSync(html()), false)
+})
+
+test('HTML alone opens by default and launcher failure preserves the next HTML and JSON pair', posix, t => {
+  const { run, file, html, opened } = fixture(t)
+  const first = run('baseline', 'done\ny\n', 'github', [])
+  assert.equal(first.status, 0, first.text)
+  assert.ok(first.text.includes(html()))
+  assert.equal(existsSync(file()), false)
+  assert.deepEqual(JSON.parse(readFileSync(opened, 'utf8')), [html()])
+  const original = readFileSync(html(), 'utf8')
+  const second = run('baseline', 'done\ny\n', 'github', ['--export-json'], 1)
+  assert.equal(second.status, 0, second.text)
+  assert.match(second.text, /手动打开/)
+  assert.ok(second.text.includes(html('-2')))
+  assert.deepEqual(JSON.parse(readFileSync(opened, 'utf8')), [html('-2')])
+  assert.ok(existsSync(file('-2')) && existsSync(html('-2')))
+  assert.equal(existsSync(file()), false)
+  assert.equal(readFileSync(html(), 'utf8'), original)
 })
