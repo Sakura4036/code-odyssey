@@ -1,0 +1,65 @@
+.port .port-calendar { position: relative; background: #19132ee8; padding: 18px 20px }
+.port-line { display: flex; justify-content: space-between; align-items: center; gap: 5px; color: #e2def3; font-size: 12px; line-height: 1.55 }
+.port output { font: 600 14px/1.5 system-ui; color: #ffec9c; white-space: nowrap }
+.cal-key { display: inline-flex; align-items: center; gap: 4px; color: #f8e6ca }
+.cal-key i { width: 11px; height: 11px; border-radius: 1px }
+.calendar {
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr);
+  gap: 2px; margin: 13px 0 10px; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.calendar button {
+  min-width: 0; aspect-ratio: 1; border-radius: 1px; cursor: crosshair;
+  animation: port-light .32s var(--delay) both;
+}
+@keyframes port-light { from { opacity: .05 } }
+.calendar button[aria-pressed=true], .calendar button:focus-visible {
+  outline: 1.5px solid #fff8de; outline-offset: 1px; z-index: 1;
+  box-shadow: 0 0 0 1px #111630, 0 0 11px #ffd56895;
+}
+.daytip {
+  position: absolute; z-index: 2; pointer-events: none; color: #27182f; background: #fff0cf;
+  padding: 8px 12px; box-shadow: 0 5px 18px #09122670; text-shadow: none; border-radius: 4px;
+  font: 600 13px system-ui; white-space: nowrap; transform: translate(-50%,-100%);
+}
+.daytip::after {
+  position: absolute; top: 100%; left: var(--arrow); content: '';
+  border: 5px solid transparent; border-top-color: #fff0cf; transform: translateX(-50%);
+}
+.port-calendar:has(.daytip:not([hidden])) output { visibility: hidden }
+.port .port-clock { padding: 13px 18px }
+.port-clock output { color: var(--gold); font-weight: 500 }
+.clock {
+  height: clamp(80px,12.3svh,180px); display: flex; align-items: end;
+  margin: 16px 0 8px; border-bottom: 1px solid #fffb;
+}
+.clock button { flex: 1; height: 100%; display: flex; align-items: end; padding: 0 .45%; position: relative }
+.clock i { background: #9592d6; display: block; width: 100%; animation: port-bar .55s .16s both; transform-origin: bottom }
+.clock button:hover { background: #fff1 }
+.clock [aria-pressed=true] i { background: var(--gold) }
+.clock [aria-pressed=true]::after { position: absolute; bottom: -2px; left: 10%; right: 10%; height: 2px; content: ''; background: var(--gold) }
+@keyframes port-bar { from { transform: scaleY(0) } }
+.port-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 2.5%; border-top: 1px solid #fff5; margin-top: 2.6svh; padding-top: 2svh }
+.port-stats div { display: grid; gap: 5px }
+.port-stats b { color: var(--gold); font: 700 clamp(21px,2.1vw,44px)/1.25 var(--mono); white-space: nowrap }
+.port-stats small { color: #fff7e9; font-size: clamp(12px,1vw,18px) }
+@media (max-width: 800px) {
+  .port .port-calendar, .port .port-clock { padding: 12px 10px }
+  .port-line { font-size: min(2.65vw,12px) }
+  .port output { font-size: clamp(10px,2.9vw,14px) }
+  .cal-key { gap: 2px }
+  .cal-key i { width: 8px; height: 8px }
+  .calendar { gap: 1px; margin: 9px 0 }
+  .calendar button { min-height: 10px; aspect-ratio: auto }
+  .daytip { font-size: 12px; padding: 7px 10px }
+  .clock { height: 11.3svh; margin-top: 10px }
+  .port-stats { margin-top: 14px; padding-top: 11px }
+  .port-stats b { font-size: min(4.8vw,21px) }
+  .port-stats small { font-size: 11px }
+}
+@media (max-height: 710px) {
+  .port .port-calendar, .port .port-clock { padding: 10px }
+  .calendar { margin: 8px 0 }
+  .calendar button { min-height: 8px }
+  .clock { height: 10svh }
+  .port-stats { margin-top: 12px; padding-top: 9px }
+}

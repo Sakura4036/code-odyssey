@@ -1,3 +1,6 @@
+import { mountScenes } from './scenes/index.js'
+import { routeChapters } from './chapters/route.js'
+import { portChapters } from './charts/port.js'
 import type { Report } from '../report/model.js'
 import { button, el } from './dom.js'
 import { type Chapter, mountJourney } from './navigation.js'
@@ -53,20 +56,24 @@ const cover: Chapter = {
   },
 }
 
-const repositories: Chapter = {
-  id: 'repos', label: '仓库足迹', scene: 2,
-  render({ facts }) {
-    const rows = facts.repositories
-    const heading = el('h2', '', '走过 ', el('strong', '', rows.length), ' 个仓库')
-    const board = el('div', 'chart repo-board')
-    for (const row of rows.slice(0, 5)) {
-      const metric = row.commits ? `${row.commits} 次提交` : row.reviewedPulls ? `审查 ${row.reviewedPulls} 个 PR` : `发起 ${row.pulls} 个 PR`
-      board.append(el('div', 'repo-row', el('span', '', row.name), el('b', '', metric)))
-    }
-    return el('article', 'repository-chapter', el('div', 'kicker', '山间列车'), heading, board)
+const summit: Chapter = {
+  id: 'summit', label: '年度人格', scene: 4,
+  render({ primary }, navigation) {
+    document.dispatchEvent(new CustomEvent('odyssey:costume', { detail: primary.id }))
+    return el('article', '', el('div', 'kicker', '星光雪岭'), el('h2', '', primary.name),
+      el('p', '', primary.description), button('归航', navigation.next, 'primary'))
   },
 }
 
-const chapters = [cover]
-if (report.facts.repositories.length) chapters.push(repositories)
+const dawn: Chapter = {
+  id: 'dawn', label: '晨曦归航', scene: 5,
+  render({ facts }, navigation) {
+    return el('article', '', el('div', 'kicker', '晨曦天台'), el('h2', '', facts.year, ' · 年度足迹'),
+      el('p', '', facts.repositories.length, ' 个仓库'),
+      button('再走一次', () => navigation.go('cover'), 'primary'))
+  },
+}
+
+const chapters = [cover, ...portChapters(report), ...routeChapters(report), summit, dawn]
+mountScenes(world, cat)
 mountJourney(app, report, chapters)

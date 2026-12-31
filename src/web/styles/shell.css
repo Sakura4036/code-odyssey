@@ -143,7 +143,6 @@ button:disabled { cursor: default }
 @media (max-height: 680px) {
   #stage { padding-block: 66px 82px }
   .primary, #launch { margin-top: 16px; padding-block: 10px }
-  .cover { margin-top: auto }
   .kicker { margin-bottom: 10px }
   .chart { padding: 10px 12px; margin-top: 12px }
 }

@@ -1,0 +1,88 @@
+.route {
+  --green: #8af5d3;
+  --salmon: #ff9994;
+  --lavender: #beaae7;
+  --aqua: #97dcd8;
+  font-size: clamp(13px, 1.1vw, 18px);
+  overflow-wrap: anywhere;
+}
+.route .chart { padding: 13px 18px }
+.route-window { position: relative }
+.route-scroll { position: absolute; inset: 0 -6px 0 auto; width: 3px; background: #fff2; pointer-events: none }
+.route-scroll i { position: absolute; width: 100%; background: var(--gold) }
+.route .route-window :is(.rail-list, .forest-stories) { scrollbar-width: none; padding-right: 5px }
+.route :is(.rail-list, .rail-details, .rail-labels, .forest-stories) {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffd18499 transparent;
+  overscroll-behavior: contain;
+}
+.rail-list { max-height: 9em; margin-top: 5px }
+.rail-list button {
+  width: 100%; display: grid; align-items: center;
+  grid-template-columns: minmax(0,28%) 1fr 5em; gap: 12px;
+  font: 1em/2.25 var(--mono); text-align: left;
+}
+.rail-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.rail-list button b { text-align: right }
+.rail-list button:hover { background: #ffffff10 }
+.route :focus-visible { outline-offset: -2px }
+.rail-list [aria-pressed=true], .rail-details, .route .pending { color: var(--gold) }
+.rail-list i { height: 9px; min-width: 0; background: var(--gold) }
+.rail-list button:nth-child(4n+2) i { background: var(--salmon) }
+.rail-list button:nth-child(4n+3) i { background: var(--lavender) }
+.rail-list button:nth-child(4n) i { background: var(--aqua) }
+.rail-details {
+  display: block; max-height: 5.8em; border-top: 1px solid #fff3;
+  padding-top: .7em; margin-top: .7em; line-height: 1.6;
+}
+.rail-details span { display: inline-block; margin-left: .35em }
+.rail-platforms { margin-top: 12px; color: #e4e2f8 }
+.rail-diff { display: flex; flex-wrap: wrap; gap: .3em 1em; margin-top: 12px; font: bold clamp(21px,1.9vw,40px)/1.3 var(--mono) }
+.route .added { color: var(--green) }
+.route .removed { color: var(--salmon) }
+.rail-labels {
+  display: flex; gap: 1em 2em; flex-wrap: wrap; margin: 1em 0 .5em;
+  max-height: 19svh; font: bold 1.1em/1.4 var(--mono);
+}
+.rail-labels span::before { content: ''; display: inline-block; width: .65em; height: .65em; margin-right: .65em; background: var(--gold) }
+.rail-labels span:nth-child(4n+2)::before { background: var(--green) }
+.rail-labels span:nth-child(4n+3)::before { background: var(--lavender) }
+.rail-labels span:nth-child(4n)::before { background: var(--salmon) }
+.forest-track { display: flex; gap: 4px; margin: 5px 0 1em; height: 13px }
+.forest-track i { background: currentColor; min-width: 2px }
+.forest-key, .forest-heading { display: flex; justify-content: space-between; align-items: center; gap: .5em; flex-wrap: wrap }
+.forest-stats { display: flex; gap: 1em; flex-wrap: wrap; margin-top: 2.1svh; padding-top: 1.5svh; border-top: 1px solid #fff5 }
+.forest-stats > div { flex: 1 0 auto }
+.forest-stats b { display: block; color: var(--gold); font: bold clamp(20px,2.2vw,40px)/1.3 var(--mono); margin-bottom: 5px }
+.forest-heading button { color: var(--gold); min-height: 44px; padding: 0 .5em }
+.forest-heading button::before { content: '↻'; margin-right: .4em; font-size: 1.3em }
+.forest-stories { max-height: 43svh; margin-top: 1.2svh }
+.forest-anecdote { font-size: 1.09em; line-height: 1.55; border-top: 1px solid #fff4; padding: .64em .6em .64em 0 }
+.forest-anecdote:first-child { border: none; font-size: 1.4em; font-weight: 700; padding-top: 0 }
+.forest-anecdote time { color: #dedaf4; font: 400 .84em/1.5 var(--mono); margin-right: 1em }
+.forest-anecdote :is(a, span) { display: block; color: var(--gold); font-family: var(--mono); white-space: pre-wrap; margin-top: .24em }
+.forest-anecdote a { text-decoration: underline dotted #ffd18475; text-underline-offset: .2em }
+.forest-anecdote a::after { content: ' ↗' }
+.forest-anecdote a:hover { text-decoration-style: solid }
+@media (max-width: 800px) {
+  .forest-stories {
+    background: linear-gradient(transparent, #090b27bb 62%);
+    max-height: 38svh;
+    margin-left: -10px;
+    padding-left: 10px;
+  }
+  .rail-platforms { text-shadow: 0 1px 4px var(--ink), 0 1px 2px var(--ink) }
+}
+@media (max-width: 800px), (max-height: 710px) {
+  .route { font-size: 12px }
+  .route .chart { padding: 10px 12px }
+  .rail-list { max-height: 10.4em }
+  .rail-list button { gap: 6px; line-height: 2.6 }
+  .rail-details { margin-top: 7px; padding-top: 7px }
+  .rail-diff { font-size: clamp(17px, 5vw, 22px) }
+  .rail-labels { gap: .7em 1em }
+  .forest-stats b { font-size: 18px }
+  .forest-anecdote { font-size: 1.15em }
+  .forest-anecdote:first-child { font-size: 1.3em }
+}
