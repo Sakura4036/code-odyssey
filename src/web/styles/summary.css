@@ -10,7 +10,7 @@
   width: min(940px, 94vw); max-width: 96vw; max-height: 90dvh; padding: 0;
   color: var(--milk); background: #171531; border: 2px solid #eac07f;
   box-shadow: 0 0 0 4px #25182d, 0 6px 0 4px #090a21, 0 20px 70px #06051d99;
-  font: 15px/1.5 system-ui, "Fusion Pixel 12px Proportional SC", sans-serif; text-align: left; text-shadow: none; overflow: hidden;
+  font: 15px/1.5 system-ui, "Fusion Pixel 12px Proportional SC", "Noto Sans SC", sans-serif; text-align: left; text-shadow: none; overflow: hidden;
 }
 .year-summary[open] { display: flex; flex-direction: column }
 .year-summary::backdrop { background: #070722c9 }
@@ -46,7 +46,7 @@
 .summary-scroll th { font-weight: 500 }
 .summary-scroll th:first-child { position: sticky; left: 0; white-space: normal; text-align: left; min-width: 164px; max-width: 280px; overflow-wrap: anywhere; background: #1c1937; box-shadow: 1px 0 #44395e }
 .summary-scroll th small { display: block; color: #c1b4d5; margin-top: 2px; font-size: 12px }
-.summary-scroll thead th { position: sticky; top: 0; z-index: 1; font: 600 13px/1.3 system-ui, "Fusion Pixel 12px Proportional SC", sans-serif; color: #d7cee6; background: #30284d; padding-block: 0; height: 44px }
+.summary-scroll thead th { position: sticky; top: 0; z-index: 1; font: 600 13px/1.3 system-ui, "Fusion Pixel 12px Proportional SC", "Noto Sans SC", sans-serif; color: #d7cee6; background: #30284d; padding-block: 0; height: 44px }
 .summary-scroll thead th:first-child { z-index: 2; background: #30284d }
 .summary-scroll th button { min-height: 44px }
 .summary-scroll th button::after { content: ' ↕' }

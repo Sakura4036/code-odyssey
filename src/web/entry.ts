@@ -1,5 +1,5 @@
 import { summit } from './summit/hero.js'
-import { summary } from './chapters/summary.js'
+import { dawn } from './card/page.js'
 import { mountScenes } from './scenes/index.js'
 import { routeChapters } from './chapters/route.js'
 import { portChapters } from './charts/port.js'
@@ -55,15 +55,6 @@ const cover: Chapter = {
     const platforms = facts.platforms.map(p => p.platform === 'github' ? 'GitHub' : 'Gitee').join(' × ')
     const title = el('h1', 'cover-title', el('span', 'sr-only', facts.year), pixelYear(facts.year), '代码奇旅')
     return el('article', 'cover', el('div', 'kicker', platforms), title, launch)
-  },
-}
-
-const dawn: Chapter = {
-  id: 'dawn', label: '晨曦归航', scene: 5,
-  render({ facts }, navigation) {
-    return el('article', '', el('div', 'kicker', '晨曦天台'), el('h2', '', facts.year, ' · 年度足迹'),
-      el('p', '', facts.repositories.length, ' 个仓库'),
-      summary(report), button('再走一次', () => navigation.go('cover'), 'primary'))
   },
 }
 

@@ -1,5 +1,5 @@
 #identity h2 {
-  font: 900 clamp(48px,min(5.6vw,9svh),100px)/1.2 system-ui, "Fusion Pixel 12px Proportional SC";
+  font: 900 clamp(48px,min(5.6vw,9svh),100px)/1.2 system-ui, "Fusion Pixel 12px Proportional SC", "Noto Sans SC";
   letter-spacing: .025em; color: #ffe2a3; text-shadow: 0 4px #633853, 0 0 35px #fea75c38;
 }
 #identity p { font-size: clamp(15px,min(1.43vw,2.4svh),24px); font-weight: 600; margin-top: 1svh }
@@ -16,7 +16,7 @@
 }
 #radar { width: 100%; max-height: 33svh; display: block; overflow: visible }
 #radar .web { stroke: #c4c1f066; fill: none; stroke-width: 1 }
-#radar text { font: 600 13px system-ui, "Fusion Pixel 12px Proportional SC"; fill: #eee9fa }
+#radar text { font: 600 13px system-ui, "Fusion Pixel 12px Proportional SC", "Noto Sans SC"; fill: #eee9fa }
 #radar tspan { font: 700 14px var(--mono); fill: #ffd589 }
 #radar [data-axis] { cursor: help }
 #radar [data-axis]:is(:hover,:focus) text { fill: white; filter: drop-shadow(0 0 3px #ffbc71) }

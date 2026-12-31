@@ -12,8 +12,8 @@
 
 | 任务 | 任务前置 | 状态 | 实际观察与证据 |
 | --- | --- | --- | --- |
-| [T61 生成三份可重建的离线示例](01-task-examples.md) | T53、T54 | todo | 尚未执行 |
-| [T62 验证三平台安装与文件行为](02-task-compat.md) | T53、T54 | todo | 尚未执行 |
+| [T61 生成三份可重建的离线示例](01-task-examples.md) | T53、T54 | doing | 重建夜间、探索、审查三份正式示例。 |
+| [T62 验证三平台安装与文件行为](02-task-compat.md) | T53、T54 | doing | 干净目录验证 macOS/Linux 双 Node 及 CI 配置。用户另行测试 Windows。 |
 | [T63 验证从源码到个人报告的全流程](03-task-handoff.md) | T61、T62 | todo | 尚未执行 |
 
 ## 组合验收

@@ -1,6 +1,6 @@
 .port .port-calendar { position: relative; background: #19132ee8; padding: 18px 20px }
 .port-line { display: flex; justify-content: space-between; align-items: center; gap: 5px; color: #e2def3; font-size: 12px; line-height: 1.55 }
-.port output { font: 600 14px/1.5 system-ui, "Fusion Pixel 12px Proportional SC"; color: #ffec9c; white-space: nowrap }
+.port output { font: 600 14px/1.5 system-ui, "Fusion Pixel 12px Proportional SC", "Noto Sans SC"; color: #ffec9c; white-space: nowrap }
 .cal-key { display: inline-flex; align-items: center; gap: 4px; color: #f8e6ca }
 .cal-key i { width: 11px; height: 11px; border-radius: 1px }
 .calendar {
@@ -19,7 +19,7 @@
 .daytip {
   position: absolute; z-index: 2; pointer-events: none; color: #27182f; background: #fff0cf;
   padding: 8px 12px; box-shadow: 0 5px 18px #09122670; text-shadow: none; border-radius: 4px;
-  font: 600 13px system-ui, "Fusion Pixel 12px Proportional SC"; white-space: nowrap; transform: translate(-50%,-100%);
+  font: 600 13px system-ui, "Fusion Pixel 12px Proportional SC", "Noto Sans SC"; white-space: nowrap; transform: translate(-50%,-100%);
 }
 .daytip::after {
   position: absolute; top: 100%; left: var(--arrow); content: '';

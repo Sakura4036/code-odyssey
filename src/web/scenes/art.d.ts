@@ -26,7 +26,8 @@ export const voyage: Paint
 export const island: Paint
 
 export function brush(context: CanvasRenderingContext2D): {
-  (x: number, y: number, width: number, height: number, color: string): void
+  (x: number, y: number, width: number, height: number, color: string | CanvasGradient): void
+  glow(x: number, y: number, radius: number, color: string, alpha?: number): void
   l(x: number, y: number, endX: number, endY: number, color: string, thickness?: number): void
   o(x: number, y: number, radius: number, color: string, ratio?: number): void
   p(points: number[], color: string): void

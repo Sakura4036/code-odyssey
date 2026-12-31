@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "^6.0.2",
+    "@fontsource/noto-sans-sc": "^6.0.1",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.18",
     "yaml": "^2.9.1"
