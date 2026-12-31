@@ -1,0 +1,39 @@
+name: Source compatibility
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Restrict Linux to Latin system fonts
+        if: runner.os == 'Linux'
+        run: |
+          export FONTCONFIG_FILE="$RUNNER_TEMP/fonts.conf"
+          echo "<fontconfig><dir>/usr/share/fonts/truetype/dejavu</dir><cachedir>$RUNNER_TEMP/font-cache</cachedir></fontconfig>" > "$FONTCONFIG_FILE"
+          test -n "$(fc-list)"
+          test -z "$(fc-list :lang=zh)"
+          echo "FONTCONFIG_FILE=$FONTCONFIG_FILE" >> "$GITHUB_ENV"
+      - name: Replay fictional CLIs, check files, offline reports and downloaded cards
+        run: npm run test:compat

@@ -12,9 +12,9 @@
 
 | 任务 | 任务前置 | 状态 | 实际观察与证据 |
 | --- | --- | --- | --- |
-| [T61 生成三份可重建的离线示例](01-task-examples.md) | T53、T54 | doing | 重建夜间、探索、审查三份正式示例。 |
-| [T62 验证三平台安装与文件行为](02-task-compat.md) | T53、T54 | doing | 干净目录验证 macOS/Linux 双 Node 及 CI 配置。用户另行测试 Windows。 |
-| [T63 验证从源码到个人报告的全流程](03-task-handoff.md) | T61、T62 | todo | 尚未执行 |
+| [T61 生成三份可重建的离线示例](01-task-examples.md) | T53、T54 | done | f62f74d 后重建三份示例，integration/examples 2/2、browser/examples 3/3，隔离重建字节一致。night 凌晨 402 次，ranger 12 仓，guard 参与 104 个审查 PR。断网逐份核对趣事与角色卡下载，无私有材料。 |
+| [T62 验证三平台安装与文件行为](02-task-compat.md) | T53、T54 | done | 干净含空格目录首次装包遗漏 tsconfig，补齐后 npm ci、typecheck、npm start -- --help、entry/cli/files/recovery/resume/open 每组 26/26。macOS Node 22.24、24.18，Docker Alpine arm64 22.24、24.24。两系统均验中文实际下载。Windows 用户指定延期，CI 仅配置未执行。 |
+| [T63 验证从源码到个人报告的全流程](03-task-handoff.md) | T61、T62 | doing | 核对交付文档、分发授权与真实 CLI 样本，等待限速补采收尾。 |
 
 ## 组合验收
 

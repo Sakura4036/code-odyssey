@@ -15,7 +15,7 @@ async function inlineFont(family: string) {
   let index = 0
   const rules = css.replace(pattern, () => 'url(data:font/woff2;base64,' + fonts[index++] + ')')
   if (/url\((?!data:font\/woff2;)/.test(rules)) throw new Error('字体包含外部资源。')
-  return '/*! ' + license + ' */\n' + rules
+  return '/*! ' + license.replace(/[ \t]+$/gm, '') + ' */\n' + rules
 }
 
 export async function embeddedFont() {

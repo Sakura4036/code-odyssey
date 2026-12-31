@@ -13,7 +13,9 @@
     "typecheck": "tsc --noEmit",
     "build:content": "node --import tsx scripts/build-content.ts",
     "prepare": "node --import tsx scripts/build-content.ts",
-    "prestart": "node --import tsx scripts/build-content.ts"
+    "prestart": "node --import tsx scripts/build-content.ts",
+    "examples": "node --import tsx scripts/build-content.ts && node --import tsx scripts/examples.ts",
+    "test:compat": "node --import tsx --test --test-concurrency=1 tests/cli/entry.test.ts tests/integration/cli.test.ts tests/integration/files.test.ts tests/browser/offline.test.ts tests/browser/fonts.test.ts tests/browser/cards.test.ts"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "^6.0.2",
