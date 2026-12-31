@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { analyze } from '../../src/analysis/facts.js'
-import { awards, selectRepresentative } from '../../src/analysis/awards.js'
+import { awards, evaluateAwards, selectRepresentative } from '../../src/analysis/awards.js'
 import { cardInput } from '../../src/web/card/projection.js'
 import { createReport } from '../../src/report/model.js'
-import { metrics } from '../../src/analysis/metrics.js'
+import { content } from '../../src/content/index.js'
+import { profile } from '../fixtures/profiles/index.js'
+import { displayMetrics, metrics } from '../../src/analysis/metrics.js'
 import { personality } from '../../src/analysis/personality.js'
 import type { Session } from '../../src/cli/session.js'
 import type { Source } from '../../src/collect/run.js'
@@ -29,8 +31,8 @@ function source(days: number, id = '1'): Source {
 
 test('sparse facts reveal no hidden rewards and show only earned representatives', () => {
   const result = awards(analyze([source(1)], session))
-  assert.equal(result.achievements.length, 36)
-  assert.equal(new Set(result.achievements.map(a => a.id)).size, 36)
+  assert.equal(result.achievements.length, 56)
+  assert.equal(new Set(result.achievements.map(a => a.id)).size, 56)
   assert.equal(new Set(result.achievements.map(a => a.rarity)).size, 5)
   assert.deepEqual(result.hidden, [])
   assert.ok(result.representative.length > 0 && result.representative.length < 3)
@@ -116,13 +118,14 @@ test('D2 language attribution can shrink after a missing repository is recovered
   check(inputs[3], 2, false)
 })
 
-test('a repeated epic metric outranks a new rare metric in both summit and card selections', () => {
+test('fresh epic metrics lead repeated epic metrics on summit and card, ahead of rare medals', () => {
   const input = source(1)
   const commit = input.commits![0]
   input.commits = Array.from({ length: 1024 }, (_, i) => ({ ...commit, sha: (i + 1).toString(16).padStart(40, '0') }))
   const report = createReport(analyze([input], session), session)
   const top = report.representative.slice(0, 3)
-  assert.deepEqual(top.map(a => a.id), ['badge-34', 'badge-35', 'badge-04'])
+  assert.deepEqual(top.map(a => a.id), ['badge-34', 'badge-35', 'flagship'])
+  assert.deepEqual(report.representative.slice(3, 5).map(a => a.id), ['high-tide', 'badge-04'])
   assert.deepEqual(cardInput(report, '', 'night', 'portrait').medals, top)
 })
 
@@ -135,4 +138,55 @@ test('reselecting existing achievements preserves rarity first and prefers fresh
   assert.deepEqual(selected.map(a => a.rarity), ['hidden', 'legendary', 'epic', 'epic', 'rare', 'common'])
   assert.deepEqual(selectRepresentative(badges.toReversed()), selected)
   assert.deepEqual(badges, original)
+})
+
+test('high tiers reward independent kinds of work and never infer missing calendar events', () => {
+  const input = source(30)
+  const action = { platform: 'github' as const, userId: '1', repoId: '1', at: '2026-01-01T01:00:00Z' }
+  input.issues = Array.from({ length: 49 }, (_, i) => ({ ...action, number: i + 1 }))
+  input.merges = Array.from({ length: 100 }, (_, i) => ({ ...action, number: i + 1 }))
+  input.pulls = input.merges.map(({ number }) => ({ ...action, number: Number(number), createdAt: action.at, authorId: '1', state: 'open' }))
+  const check = () => awards(analyze([input], session))
+  const { achievements, proofs } = check()
+  assert.equal(achievements.filter(a => a.rarity === 'legendary').length, 12)
+  assert.equal(achievements.filter(a => a.rarity === 'epic').length, 16)
+  assert.deepEqual(proofs['four-winds'].map(p => p.value), [49, 30, 100, 100])
+  assert.equal(proofs['harbor-master'][0].value, 100)
+  assert.equal(proofs['high-tide'][0].value, 250)
+  assert.equal(proofs['dispatch'], undefined)
+  input.issues.push({ ...action, number: 50 })
+  assert.equal(check().proofs.dispatch[0].value, 50)
+  input.issues = undefined
+  assert.equal(check().proofs['high-tide'], undefined)
+  assert.equal(check().proofs['four-winds'], undefined)
+  assert.equal(check().proofs['harbor-master'][0].value, 100)
+})
+
+test('a yearly monthly floor requires all twelve months, and mirrors cannot create a second contribution', () => {
+  const input = source(1)
+  const first = input.commits![0]
+  input.commits = Array.from({ length: 1200 }, (_, i) => ({
+    ...first, sha: (i + 1).toString(16).padStart(40, '0'),
+    authoredAt: new Date(Date.UTC(2026, Math.floor(i / 100), 2)).toISOString(),
+  }))
+  const mirror = { ...input, repo: { ...input.repo, id: '2' } }
+  const check = () => awards(analyze([input, mirror], session)).proofs['lunar-cycle']
+  assert.equal(check()[0].value, 100)
+  input.commits.pop()
+  assert.equal(check(), undefined)
+  input.commits.splice(1100)
+  assert.equal(check(), undefined)
+})
+
+test('new awards reproduce from complete display facts without retaining any private events', () => {
+  const voyages = content.awards.filter(rule => rule.kind === 'achievement' &&
+    rule.id !== 'first-commit' && !rule.id.startsWith('badge-'))
+  assert.equal(voyages.length, 20)
+  for (const name of ['sparse', 'guard', 'night', 'ranger', 'full', 'heavy'] as const) {
+    const { sources, session } = profile(name)
+    const facts = analyze(sources, session)
+    const snapshot = JSON.parse(JSON.stringify(facts.display))
+    const fromDisplay = evaluateAwards(displayMetrics(snapshot), voyages)
+    assert.deepEqual(fromDisplay, evaluateAwards(metrics(facts), voyages))
+  }
 })

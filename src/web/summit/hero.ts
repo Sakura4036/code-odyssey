@@ -1,3 +1,4 @@
+import { portrait, portraitColor } from '../card/portrait.js'
 import { representativeMedals } from './album.js'
 import type { Report } from '../../report/model.js'
 import { button, el } from '../dom.js'
@@ -6,6 +7,24 @@ import { radar } from './radar.js'
 import { availableTitles, getUnlocks } from './unlock.js'
 
 const qualities = { rare: '稀有', epic: '史诗', legendary: '传说', hidden: '隐藏' }
+
+function revealArt(id: string, name: string) {
+  const art = portrait(id)
+  art.setAttribute('role', 'img')
+  art.setAttribute('aria-label', name + '立绘')
+  const sky = el('div', 'summon-sky', el('div', 'summon-rays'), el('div', 'summon-halo'))
+  sky.setAttribute('aria-hidden', 'true')
+  for (let i = 0; i < 28; i++) {
+    const angle = Math.PI * i / 14
+    const radius = 34 + i * 7 % 15
+    const spark = el('i')
+    spark.style.left = 50 + Math.cos(angle) * radius + '%'
+    spark.style.top = 50 + Math.sin(angle) * radius + '%'
+    spark.style.setProperty('--delay', (i * 83 % 275) + 'ms')
+    sky.append(spark)
+  }
+  return el('div', 'summon-stage', sky, art)
+}
 
 export const summit: Chapter = {
   id: 'summit', label: '年度人格', scene: 4,
@@ -93,15 +112,19 @@ export const summit: Chapter = {
       updateCollection()
       const collect = button('收进星空', () => confirm(false), 'primary')
       const wear = button('换上称号', () => confirm(true))
-      const slide = el('div', 'reward-slide', el('div', 'found-star', '✦'),
-        el('div', 'reward-number', '隐藏人格　', state.revealed, ' / ', report.hidden.length),
-        el('h3', '', reward.name), el('p', '', reward.description), el('p', '', reward.quip),
+      const details = el('div', 'reward-details', el('h3', '', reward.name),
+        el('p', 'reward-quip', reward.quip), el('p', '', reward.description),
         el('div', 'hero-actions', collect, wear))
-      if (more) slide.append(button('稍后继续', close, 'reward-later'))
+      if (more) details.append(button('稍后继续', close, 'reward-later'))
+      const slide = el('div', 'reward-slide',
+        el('div', 'reward-number', '隐藏人格　', state.revealed, ' / ', report.hidden.length),
+        revealArt(reward.id, reward.name), details)
+      slide.style.setProperty('--aura', portraitColor(reward.id))
       const actions = slide.querySelectorAll('button')
       actions.forEach(action => { action.disabled = true })
       dialog.setAttribute('aria-label', '隐藏人格 · ' + reward.name)
       dialog.replaceChildren(slide)
+      dialog.scrollTop = 0
       if (!dialog.open) dialog.showModal()
       dialog.focus({ preventScroll: true })
       const ready = () => {

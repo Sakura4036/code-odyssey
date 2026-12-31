@@ -51,16 +51,99 @@
   background: radial-gradient(ellipse at top,#563668,#1a1536 75%);
 }
 #discovery[open] { animation: none }
-#discovery .reward-slide { animation: discovery-in .42s ease-out both }
-#discovery .reward-later { margin-top: 1.6svh; min-height: 40px; font-size: 14px; color: #e1d8f8 }
-#discovery .reward-later:hover { color: var(--gold) }
-@keyframes discovery-in { from { opacity: 0; transform: translateY(15px) scale(.96) } }
 #discovery::backdrop { background: #06082370 }
 #discovery h3 { color: var(--gold); font-size: clamp(24px,2.6vw,42px) }
-#discovery .hero-actions { justify-content: center; margin-top: 3svh }
 #discovery > .primary { margin-top: 3svh }
-.found-star { font-size: 58px; color: #ffe798; text-shadow: 0 0 26px #ffb35c }
-.reward-number { font: 600 14px var(--mono); letter-spacing: .12em; margin: 1svh 0 }
+#discovery:has(.reward-slide) {
+  padding: 0; width: min(480px,92vw); max-height: 94dvh; overflow-x: hidden;
+  background: #100f2c; border: 2px solid #ffdb91;
+  box-shadow: 0 0 0 4px #382445, 0 0 0 5px #eead70, 0 16px 80px #100822;
+}
+#discovery:has(.reward-slide)::backdrop { background: #06051fd1 }
+.reward-slide {
+  animation: discovery-in .55s ease-out both; padding: clamp(14px,2.6svh,22px) 0 10px;
+  background: radial-gradient(ellipse at 50% 36%,color-mix(in srgb,var(--aura) 44%,#291d54),transparent 64%),
+    linear-gradient(#171333,#302153 45%,#171432 76%);
+  outline: 1px solid #ffde9d55; outline-offset: -6px;
+}
+.reward-number {
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+  font: bold 14px var(--mono); letter-spacing: .12em; color: #ffdc96;
+}
+.reward-number::before,.reward-number::after {
+  content: ''; width: 12%; height: 10px; background: currentColor;
+  clip-path: polygon(0 40%,80% 40%,90% 0,100% 50%,90% 100%,80% 60%,0 60%);
+}
+.reward-number::after { scale: -1 }
+.summon-stage {
+  position: relative; display: grid; place-items: end center; isolation: isolate;
+  height: clamp(152px,min(36svh,59vw),288px);
+}
+.summon-sky {
+  position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(closest-side,var(--aura),transparent 95%);
+}
+.summon-rays {
+  position: absolute; width: 120%; aspect-ratio: 1; left: 50%; top: 50%; translate: -50% -50%;
+  background: repeating-conic-gradient(#ffecbc5e 0deg 4deg,transparent 4deg 16deg,var(--aura) 16deg 17deg,transparent 17deg 30deg);
+  mask-image: radial-gradient(closest-side,#000,transparent 92%);
+  animation: star-turn 38s linear infinite;
+}
+.summon-halo {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; height: 82%; aspect-ratio: 1;
+  border-radius: 50%; border: 2px solid #fff5bd; outline: 1px dashed var(--aura); outline-offset: 7px;
+  box-shadow: inset 0 0 32px var(--aura),0 0 14px var(--aura);
+  animation: star-rise .72s ease-out both;
+}
+.summon-sky i {
+  position: absolute; width: 4px; aspect-ratio: 1; background: var(--aura); box-shadow: 0 0 6px currentColor;
+  animation: spark-out .7s var(--delay) both, twinkle 2s calc(.7s + var(--delay)) ease-in-out infinite alternate;
+}
+.summon-sky i:nth-child(3n) {
+  width: 18px; background: #ffecac;
+  clip-path: polygon(40% 0,60% 0,60% 28%,72% 28%,72% 40%,100% 40%,100% 60%,72% 60%,72% 72%,60% 72%,60% 100%,40% 100%,40% 72%,28% 72%,28% 60%,0 60%,0 40%,28% 40%,28% 28%,40% 28%);
+}
+.summon-stage canvas {
+  position: relative; height: 96%; max-width: 98%; image-rendering: pixelated;
+  filter: drop-shadow(0 0 7px var(--aura));
+  transform-origin: bottom; animation: summon .55s cubic-bezier(.17,.76,.3,1) both;
+}
+.summon-stage::after {
+  content: ''; position: absolute; bottom: 0; width: 76%; height: 4px;
+  background: linear-gradient(90deg,transparent,var(--aura) 21%,#fff6c8 50%,var(--aura) 79%,transparent);
+  box-shadow: 0 0 14px var(--aura); animation: star-rise .44s ease-out both;
+}
+.reward-details { padding: 0 6% 1svh; position: relative }
+#discovery .reward-details h3 {
+  font-size: clamp(27px,min(5svh,8.5vw),40px); margin: 1.2svh 0 .6svh;
+  color: #ffe3a3; text-shadow: 0 3px #833f56, 0 0 20px #ffae6359; letter-spacing: .07em;
+  animation: title-up .42s .14s both;
+}
+.reward-details p { font-size: 14px; color: #d3cdea; line-height: 1.6 }
+.reward-details .reward-quip { font-size: clamp(15px,2svh,18px); color: #fff6e2; margin-bottom: .6svh }
+#discovery .hero-actions { justify-content: center; gap: 34px; margin: 2.5svh 0 1.3svh }
+#discovery .reward-later { min-height: 40px; font-size: 14px; color: #d4cbee }
+#discovery .reward-later:hover { color: var(--gold) }
+@keyframes discovery-in { from { opacity: .45; transform: translateY(8px) } }
+@keyframes star-turn { to { transform: rotate(1turn) } }
+@keyframes star-rise {
+  from { transform: scale(.1); background-color: #fffde4 }
+  55% { transform: scale(1.09); background-color: #ffecaf77 }
+}
+@keyframes summon {
+  0% { transform: translateY(12%) scale(.42); opacity: 0; filter: brightness(3) }
+  55% { transform: translateY(-2%) scale(1.02); filter: brightness(1.4) drop-shadow(0 0 12px white) }
+}
+@keyframes spark-out { from { left: 50%; top: 58%; opacity: 0 } 65% { transform: scale(1.45) } }
+@keyframes twinkle { to { opacity: .4; transform: translateY(-7px) scale(.7) } }
+@keyframes title-up { from { transform: translateY(10px); opacity: 0 } }
+@media (max-height: 510px) and (min-width: 560px) {
+  #discovery:has(.reward-slide) { width: min(680px,94vw) }
+  .reward-slide { display: grid; grid-template-columns: 42% 58%; align-items: center }
+  .reward-number { grid-column: span 2 }
+  .summon-stage { height: min(55svh,32vw) }
+  .reward-details { padding: 0 5% }
+}
 @media (max-width: 800px) {
   #identity h2 { font-size: min(10.5vw,6.15svh) }
   #identity p { font-size: min(3.55vw,19px) }

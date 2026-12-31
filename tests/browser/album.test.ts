@@ -23,6 +23,11 @@ test('代表勋章直达对应大图，筛选、返回和开箱共用解锁总�
   assert.equal(await album.locator('.album-tier').count(), 5)
   assert.equal(await album.locator('.album-slot').count(), items.length)
   assert.equal(await album.locator('.album-header small').textContent(), total)
+  for (const rarity of ['史诗', '传说']) {
+    const icons = album.locator('.album-tier').filter({ hasText: rarity }).locator('canvas')
+    const distinct = await icons.evaluateAll(nodes => new Set(nodes.map(canvas => (canvas as HTMLCanvasElement).toDataURL())).size)
+    assert.equal(distinct, rarity === '史诗' ? 16 : 12)
+  }
   const silhouettes = await album.locator('.album-tier').evaluateAll(rows => rows.map(row => {
     const canvas = row.querySelector('canvas')!
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, 64, 64).data

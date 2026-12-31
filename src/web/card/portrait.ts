@@ -45,6 +45,10 @@ const roles: Record<string, Role> = {
   'secret-craft': ['violet', 'orbit', 'prism'],
 }
 
+export function portraitColor(id: string) {
+  return outfits[(roles[id] ?? roles.voyager)[0]][3]
+}
+
 export function portrait(id: string) {
   const [palette, head, tool] = roles[id] ?? roles.voyager
   const [shade, navy, edge, sky] = outfits[palette]

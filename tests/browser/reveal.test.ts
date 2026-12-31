@@ -37,6 +37,8 @@ test('单项资格可点场景宝箱换装，回看保留，允许切回主称�
   assert.equal(report.hidden.length, 1)
   await page.locator('#cat').click()
   await page.locator('#chest').click()
+  assert.ok(await page.locator('#discovery').evaluate(node =>
+    node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth))
   await page.getByRole('button', { name: '换上称号' }).click()
   const heading = page.locator('#identity h2')
   assert.equal(await heading.textContent(), report.hidden[0].name)
@@ -56,11 +58,18 @@ test('多项只需开启一次，确认接续揭晓，重复触发或快速连�
   assert.ok(report.hidden.length > 1)
   assert.equal(await stars.count(), 0)
   await page.locator('#magic').click()
+  const portraits = new Set<string>()
   for (const [i, title] of report.hidden.entries()) {
     await page.evaluate(() => {
       for (let n = 0; n < 8; n++) document.dispatchEvent(new Event('odyssey:open-chest'))
     })
     assert.equal(await page.locator('#discovery h3').textContent(), title.name)
+    const art = page.locator('#discovery canvas[role=img]')
+    assert.equal(await art.count(), 1)
+    assert.equal(await art.getAttribute('aria-label'), title.name + '立绘')
+    portraits.add(await art.evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL()))
+    assert.equal(portraits.size, i + 1)
+    assert.equal(await page.locator('.reward-slide').evaluate(node => node.getAnimations({ subtree: true }).length), 0)
     assert.equal(await stars.count(), i + 2)
     assert.equal(await page.locator('#discovery .reward-slide').evaluate(node =>
       getComputedStyle(node).animationName), 'none')
@@ -94,6 +103,7 @@ test('每项独立播放动画，键盘确认可接续，暂停、返回及重�
     assert.equal(await modal.locator('h3').textContent(), report.hidden[i].name)
     assert.equal(await stars.count(), i + 2)
     assert.equal(await modal.locator('.reward-slide').evaluate(node => getComputedStyle(node).animationName), 'discovery-in')
+    assert.equal(await modal.locator('canvas').evaluate(node => getComputedStyle(node).animationName), 'summon')
     await modal.locator('.primary:enabled').waitFor()
     assert.ok(await collect.evaluate(node => node === document.activeElement))
     if (i === 0) {

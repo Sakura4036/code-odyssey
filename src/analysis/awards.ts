@@ -1,7 +1,7 @@
 import { content, type AwardRule, type Condition } from '../content/index.js'
 import { rarities } from '../content/types.js'
 import type { Facts } from './facts.js'
-import { meets, metrics } from './metrics.js'
+import { meets, metrics, type Values } from './metrics.js'
 
 export interface Achievement {
   id: string
@@ -47,11 +47,14 @@ export function selectRepresentative(
 }
 
 export function awards(facts: Facts) {
-  const values = metrics(facts)
+  return evaluateAwards(metrics(facts), content.awards)
+}
+
+export function evaluateAwards(values: Values, rules: readonly AwardRule[]) {
   const proofs: Record<string, AwardProof[]> = {}
   const achievements: Achievement[] = []
   const hidden: HiddenPersona[] = []
-  for (const rule of content.awards) {
+  for (const rule of rules) {
     const { id, name, description, rarity, clue, gates } = rule
     const unlocked = meets(values, gates)
     if (unlocked) proofs[id] = gates.map(gate => ({ ...gate, value: values[gate.metric]! }))
@@ -64,6 +67,6 @@ export function awards(facts: Facts) {
       id, name: secret ? '???' : name, description: secret ? '' : description, clue, rarity, unlocked,
     })
   }
-  const representative = selectRepresentative(achievements)
+  const representative = selectRepresentative(achievements, rules)
   return { achievements, hidden, representative, proofs }
 }

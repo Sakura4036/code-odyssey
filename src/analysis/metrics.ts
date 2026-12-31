@@ -1,5 +1,5 @@
 import type { Condition, Metric } from '../content/types.js'
-import type { Facts } from './facts.js'
+import type { DisplayFacts, Facts } from './facts.js'
 import { classifyTitle } from './stories/title.js'
 
 export type Values = Partial<Record<Metric, number>>
@@ -28,14 +28,27 @@ export function commitPeaks(commits: Facts['commits']) {
   }
 }
 
-export function metrics({ display: d, commits, complete }: Facts): Values {
-  const values: Values = {
-    repositories: d.repositories.length,
-    contributions: d.contributions,
-    activeMonths: complete.contributions ? d.months.filter(Boolean).length : undefined,
+export function displayMetrics(d: DisplayFacts): Values {
+  const peak = (numbers: number[]) => numbers.length ? Math.max(...numbers) : undefined
+  return {
+    repositories: d.repositories.length, contributions: d.contributions,
     commits: d.commits, activeDays: d.activeDays, streak: d.streak,
+    issues: d.issues, merges: d.merges, mergeCommits: d.mergeCommits,
     pulls: d.pulls, merged: d.merged, reviewedPulls: d.reviewedPulls, reviews: d.reviews, comments: d.comments,
     additions: d.additions, deletions: d.deletions, changes: d.changes,
+    monthlyFloor: d.months.length === 12 ? Math.min(...d.months) : undefined,
+    peakMonthContributions: peak(d.months),
+    peakDayContributions: peak(d.days.map(day => day.contributions)),
+    peakDayGroups: peak(d.days.map(day => day.repositories)),
+    peakRepoContributions: peak(d.repositories.flatMap(repo => repo.contributions ?? [])),
+    distinctHours: d.hours.length ? d.hours.filter(Boolean).length : undefined,
+  }
+}
+
+export function metrics({ display: d, commits, complete }: Facts): Values {
+  const values: Values = {
+    ...displayMetrics(d),
+    activeMonths: complete.contributions ? d.months.filter(Boolean).length : undefined,
   }
   if (complete.lines && d.deletions !== undefined) values.zeroDeletions = Number(d.deletions === 0)
   if (d.commits === undefined) return values
